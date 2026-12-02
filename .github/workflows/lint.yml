@@ -1,0 +1,21 @@
+name: lint
+on: [push, pull_request]
+jobs:
+  doctor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: skills-doctor on the examples (fails on errors)
+        run: python doctor/skills-doctor.py --repo examples/skills check
+      - name: INDEX.md is up to date
+        run: |
+          python doctor/skills-doctor.py --repo examples/skills index --relative
+          git diff --exit-code examples/skills/library/INDEX.md
+      - name: shell syntax
+        run: bash -n hooks/*.sh
+      - name: dashboard imports
+        run: |
+          pip install -r dashboard/requirements.txt
+          cd dashboard && SKILLS_REPO=../examples/skills python -c "import app"

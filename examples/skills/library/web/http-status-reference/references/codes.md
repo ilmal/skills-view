@@ -1,0 +1,3 @@
+- 400: the request is malformed. 422: well-formed but fails validation.
+- 401: not authenticated. 403: authenticated but not allowed.
+- 409: conflicts with current state. 429: rate limited, send Retry-After.
