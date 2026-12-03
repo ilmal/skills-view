@@ -1,0 +1,15 @@
+//! skills-view backend: reads a Claude Code skills repo, its usage log and
+//! session transcripts, and serves them as a typed JSON API. Every value that
+//! crosses a boundary is a branded type from [`types`].
+#![forbid(unsafe_code)]
+
+pub mod api;
+pub mod catalog;
+pub mod config;
+pub mod doctor;
+pub mod frontmatter;
+pub mod gateway;
+pub mod repo;
+pub mod transcripts;
+pub mod types;
+pub mod usage;

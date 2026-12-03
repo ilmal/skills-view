@@ -1,8 +1,11 @@
+node_modules/
+build/
+.svelte-kit/
+*.tsbuildinfo
 __pycache__/
-*.pyc
-.venv/
 # runtime data never belongs here
 showcase.json
 usage.log
 *.local.log
 host-names.json
+target/

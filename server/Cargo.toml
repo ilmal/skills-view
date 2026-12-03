@@ -1,0 +1,49 @@
+[package]
+name = "skills-view"
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+description = "Backend and API for skills-view: reads a Claude Code skills repo, usage log and transcripts."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "skills-view-server"
+path = "src/bin/server.rs"
+
+[[bin]]
+name = "skills-doctor"
+path = "src/bin/doctor.rs"
+
+[dependencies]
+axum = "0.8"
+regex = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal"] }
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+as_conversions = "deny"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+implicit_hasher = "allow"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = 3
