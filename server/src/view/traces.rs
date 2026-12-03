@@ -9,9 +9,94 @@ use super::Cx;
 use super::geom::{n, polyline, squarify};
 use super::map::{fu, groups};
 use super::model::{Entry, RULE, dtf, fmt, k1, num, stamp, whole};
-use super::parts::{CARD, KVS, NOTE, SH, SHS, bar_row, entry_chip, fig, glyph, head, icon};
-use crate::api::{Trace, TraceDetail, TraceEvent};
+use super::parts::{CARD, NOTE, SH, SHS, bar_row, entry_chip, fig, glyph, head, icon};
+use crate::api::{CallKind, LedgerCall, LedgerTurn, Trace, TraceDetail, TraceEvent};
 use crate::types::{IsoTimestamp, SkillName};
+
+/// Where a call's fetched content is bucketed for the breakdown. Reads from
+/// the skills repo count as skill content — SKILL.md text arrives through
+/// `Read` results, so bucketing those under "file reads" hides the single
+/// biggest context source.
+fn bucket_of(c: &LedgerCall) -> Bucket {
+    match c.kind {
+        CallKind::Skill => Bucket::Skills,
+        CallKind::Read | CallKind::Search => {
+            if c.target.contains("/.claude/skills/") {
+                Bucket::Skills
+            } else if c.kind == CallKind::Read {
+                Bucket::Reads
+            } else {
+                Bucket::Search
+            }
+        }
+        CallKind::Bash => Bucket::Bash,
+        CallKind::Task => Bucket::Tasks,
+        CallKind::Web => Bucket::Web,
+        CallKind::Edit | CallKind::Plan | CallKind::Ask | CallKind::Other => Bucket::Other,
+    }
+}
+
+/// Breakdown buckets, in display order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Bucket {
+    Skills,
+    Reads,
+    Search,
+    Bash,
+    Tasks,
+    Web,
+    Other,
+}
+
+impl Bucket {
+    const ALL: [Self; 7] = [
+        Self::Skills,
+        Self::Reads,
+        Self::Search,
+        Self::Bash,
+        Self::Tasks,
+        Self::Web,
+        Self::Other,
+    ];
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Skills => "Skill system files",
+            Self::Reads => "File reads",
+            Self::Search => "Search results",
+            Self::Bash => "Bash output",
+            Self::Tasks => "Subagent results",
+            Self::Web => "Web fetches",
+            Self::Other => "Edits & other",
+        }
+    }
+
+    const fn color(self) -> &'static str {
+        match self {
+            Self::Skills => "var(--color-k-skill)",
+            Self::Reads => "var(--color-acc2)",
+            Self::Search => "var(--color-k-reference)",
+            Self::Bash => "var(--color-k-gotcha)",
+            Self::Tasks => "var(--color-k-map)",
+            Self::Web => "var(--color-k-guide)",
+            Self::Other => "var(--color-k-unset)",
+        }
+    }
+
+
+    fn matches(self, f: super::ui::CallFilter) -> bool {
+        match f {
+            super::ui::CallFilter::All => true,
+            super::ui::CallFilter::Skills => self == Self::Skills,
+            super::ui::CallFilter::Reads => self == Self::Reads,
+            super::ui::CallFilter::Search => self == Self::Search,
+            super::ui::CallFilter::Subagents => self == Self::Tasks,
+            super::ui::CallFilter::Web => self == Self::Web,
+            super::ui::CallFilter::Bash => self == Self::Bash,
+            super::ui::CallFilter::Other => self == Self::Other,
+        }
+    }
+}
 
 /// What a replay has reached by its current step.
 #[derive(Default)]
@@ -254,23 +339,6 @@ fn replay(cx: &Cx<'_>, t: &Trace, step: usize) -> Markup {
     }
 }
 
-fn info(d: &TraceDetail) -> Markup {
-    html! {
-        div class={(CARD) " p-4"} {
-            h3 class="text-[13px] font-semibold m-0 mb-3 text-ink" { (d.task) }
-            dl class=(KVS) {
-                dt { "session" } dd { (d.id) }
-                dt { "host" } dd { (d.host) }
-                dt { "started" } dd { (stamp(d.started.as_ref().map(IsoTimestamp::as_str), 19)) "Z" }
-                dt { "model" } dd { (d.model) }
-                dt { "base listing" } dd { "~" (fmt(d.base_tokens.get())) " tok" }
-                dt { "gateway calls" } dd { (d.growth.len()) }
-            }
-            p class={(NOTE) " mt-3"} { "Growth is the real input-token size of each gateway call, i.e. the context the model actually saw. The treemap shows where that context comes from: the always-on base plus every skill read so far (estimated from file sizes). Scrub steps to watch it build." }
-        }
-    }
-}
-
 const GW: f64 = 720.0;
 const GH: f64 = 150.0;
 const TMH: f64 = 200.0;
@@ -294,23 +362,28 @@ fn context_block(cx: &Cx<'_>, t: &Trace, d: &TraceDetail, step: usize) -> Markup
         .max(1));
     let xs = |v: f64| l + (v / maxdt) * (GW - l - r);
     let ys = |v: f64| GH - bottom - (v / max_in) * (GH - top - bottom);
-    let peak_at = |dt: f64| {
+    let ctx_at = |dt: f64| {
         d.growth
             .iter()
             .filter(|g| num(g.dt.get()) <= dt)
-            .map(|g| g.input.get())
-            .max()
-            .unwrap_or(0)
+            .fold(0_u64, |_, g| g.input.get())
     };
-    let mut peak = 0;
+    // Context actually sent per call — never a running peak, which would hide
+    // compactions. A >20% drop from the previous call marks a reset.
     let line: Vec<(f64, f64)> = d
         .growth
         .iter()
-        .map(|p| {
-            peak = peak.max(p.input.get());
-            (xs(num(p.dt.get())), ys(num(peak)))
-        })
+        .map(|p| (xs(num(p.dt.get())), ys(num(p.input.get()))))
         .collect();
+    let mut resets: Vec<f64> = Vec::new();
+    for (i, p) in d.growth.iter().enumerate() {
+        if i > 0
+            && let Some(prev) = d.growth.get(i - 1)
+            && p.input.get() * 100 < prev.input.get() * 80
+        {
+            resets.push(xs(num(p.dt.get())));
+        }
+    }
     let area = match (line.first(), line.last()) {
         (Some(f), Some(z)) => {
             let mut pts = vec![(f.0, GH - bottom)];
@@ -323,7 +396,7 @@ fn context_block(cx: &Cx<'_>, t: &Trace, d: &TraceDetail, step: usize) -> Markup
     let line_d = polyline(&line);
     let cur_dt = num(cur.map_or(0, dt_of)).min(maxdt);
     let cxp = xs(cur_dt);
-    let cur_in = peak_at(cur_dt);
+    let cur_in = ctx_at(cur_dt);
     // Composition: base + each skill touched so far.
     let mut touched: Vec<&SkillName> = Vec::new();
     for e in evs.iter().take(step + 1) {
@@ -348,7 +421,7 @@ fn context_block(cx: &Cx<'_>, t: &Trace, d: &TraceDetail, step: usize) -> Markup
     let right_label = cxp + 6.0 > GW - r - 130.0;
     html! {
         div class="bg-p1 border border-ln rounded-[10px] px-[18px] py-4" {
-            div class=(SEC_UP) { "Context growth — input tokens per gateway call (real)" }
+            div class=(SEC_UP) { "Context sent per gateway call (cached + uncached)" }
             @if d.growth.is_empty() { p class=(NOTE) { "No gateway log for this session, so real context size is unknown." } }
             svg viewBox={"0 0 " (n(GW)) " " (n(GH))} class="chart block w-full h-auto" {
                 line x1=(n(l)) y1=(n(GH - bottom)) x2=(n(GW - r)) y2=(n(GH - bottom)) stroke="var(--color-ln)" {}
@@ -366,9 +439,12 @@ fn context_block(cx: &Cx<'_>, t: &Trace, d: &TraceDetail, step: usize) -> Markup
                 }
                 @for e in evs {
                     @let x = xs(num(dt_of(e)).min(maxdt));
-                    @let inp = peak_at(num(dt_of(e)));
+                    @let inp = ctx_at(num(dt_of(e)));
                     @let y = ys(if inp > 0 { num(inp) } else { max_in * 0.06 });
                     circle cx=(n(x)) cy=(n(y)) r="4" opacity=(if x <= cxp { "1" } else { "0.3" }) fill="var(--color-k-skill)" stroke="var(--color-bg)" stroke-width="1.5" { title { (e.node()) " (" (dtf(dt_of(e))) ")" } }
+                }
+                @for rx in &resets {
+                    line x1=(n(*rx)) y1=(n(top)) x2=(n(*rx)) y2=(n(GH - bottom)) stroke="var(--color-warn)" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.85" {}
                 }
                 line x1=(n(cxp)) y1=(n(top)) x2=(n(cxp)) y2=(n(GH - bottom)) stroke="var(--color-acc2)" stroke-width="1.5" stroke-dasharray="3 3" {}
                 text x=(n(if right_label { GW - r - 4.0 } else { cxp + 6.0 })) y=(n(top + 12.0)) class="sm" text-anchor=(if right_label { "end" } else { "start" }) style="fill:var(--color-acc2)" { "ctx ≈ " (fmt(cur_in)) " tok" }
@@ -398,12 +474,294 @@ fn context_block(cx: &Cx<'_>, t: &Trace, d: &TraceDetail, step: usize) -> Markup
                     }
                 }
             }
-            p class={(NOTE) " mt-2"} { "Block area ≈ that skill's SKILL.md + references size (est. tokens). The outlined block is what this step appended; hover for detail." }
+            @let floor = {
+                let mut t = "listing".to_owned();
+                if let Some(v) = d.base_parts.get("main_md") {
+                    t.push_str(" + MAIN.md ");
+                    t.push_str(&fmt(v.get()));
+                }
+                if let Some(v) = d.base_parts.get("memory_md") {
+                    t.push_str(" + project MEMORY.md ");
+                    t.push_str(&fmt(v.get()));
+                }
+                t
+            };
+            p class={(NOTE) " mt-2"} { "Block area ≈ SKILL.md plus the references actually read (est. tokens); the base block is the always-on floor (" (floor) " tok). The outlined block is what this step appended; hover for detail." }
         }
     }
 }
 
 const SEC_UP: &str = "font-mono font-medium text-[11px] uppercase tracking-widest text-ink3 mb-2.5";
+
+/// The story head: the session's honest top-line numbers.
+fn story(cx: &Cx<'_>, d: &TraceDetail) -> Markup {
+    let turns = &d.turns;
+    let calls: Vec<&LedgerCall> = turns.iter().flat_map(|t| t.calls.iter()).collect();
+    let peak = d.growth.iter().map(|p| p.input.get()).max().unwrap_or(0);
+    let result_tok: u64 = calls.iter().map(|c| c.est_in.get()).sum();
+    let dur = turns.last().map_or_else(
+        || d.events.last().map_or(0, |e| e.dt().get()),
+        |t| t.dt.get(),
+    );
+    let resets = turns.iter().filter(|t| t.reset).count();
+    let story = if let Some(ev) = d.events.first() {
+        let turn_of = turns
+            .iter()
+            .position(|t| t.dt >= ev.dt())
+            .map_or(String::new(), |i| {
+                let mut part = String::new();
+                part.push_str(", on turn #");
+                part.push_str(&(i + 1).to_string());
+                part
+            });
+        let mut s = format!(
+            "First skill file opened at +{},{} of {} turns.",
+            dtf(ev.dt().get()),
+            turn_of,
+            turns.len(),
+        );
+        if resets > 0 {
+            s.push_str(" The context was reset ");
+            s.push_str(&resets.to_string());
+            s.push_str(if resets == 1 { " time" } else { " times" });
+            s.push_str(" (compaction or /clear).");
+        }
+        s
+    } else {
+        "No skill file was read or invoked in this session.".to_owned()
+    };
+    let n_calls = calls.len();
+    html! {
+        div class={(CARD) " p-4"} {
+            div class="font-mono text-[12.5px] text-ink3 mb-2" { (d.id) " on " (d.host) @if d.truncated { span class="text-warn" { " · huge transcript: tail only" } } }
+            h2 class="text-lg font-semibold m-0 mb-1.5 text-ink" { (d.task) }
+            p class={(NOTE) " mb-3"} { (story) }
+            div class="flex gap-[22px] flex-wrap" {
+                (fig_block(&k1(peak), "peak context tok", peak > 0))
+                (fig_block(&fmt(u64::try_from(turns.len()).unwrap_or(u64::MAX)), "turns", false))
+                (fig_block(&fmt(u64::try_from(n_calls).unwrap_or(u64::MAX)), "tool calls", false))
+                (fig_block(&dtf(dur), "duration", false))
+                (fig_block(&fmt(u64::try_from(d.skills.len()).unwrap_or(u64::MAX)), "skills opened", !d.skills.is_empty()))
+                (fig_block(&k1(result_tok), "result tok (est)", false))
+            }
+            @if d.sub.is_some() {
+                a class="inline-block mt-3 font-mono text-[12.5px] text-acc underline underline-offset-[3px]"
+                  href=(cx.ui.with(|u| { u.sub = None; u.turn = None; }).here(cx.base)) { "← back to parent session" }
+            }
+        }
+    }
+}
+
+fn fig_block(v: &str, l: &'static str, accent: bool) -> Markup {
+    html! {
+        div {
+            div class={"font-mono font-medium text-[19px] leading-[1.1] whitespace-nowrap " (if accent { "text-acc2" } else { "text-ink" })} { (v) }
+            div class="text-[12px] text-ink3 mt-1 whitespace-nowrap" { (l) }
+        }
+    }
+}
+
+/// "Where the tool-result tokens went", one bar per bucket.
+fn breakdown(d: &TraceDetail) -> Markup {
+    let calls: Vec<&LedgerCall> = d.turns.iter().flat_map(|t| t.calls.iter()).collect();
+    let mut rows: Vec<(Bucket, u64, usize)> = Bucket::ALL
+        .iter()
+        .map(|b| {
+            let hit: Vec<&LedgerCall> = calls.iter().copied().filter(|c| bucket_of(c) == *b).collect();
+            let tok: u64 = hit.iter().map(|c| c.est_in.get()).sum();
+            let n = hit.len();
+            (*b, tok, n)
+        })
+        .filter(|(_, tok, _)| *tok > 0)
+        .collect();
+    rows.sort_by_key(|r| std::cmp::Reverse(r.1));
+    let grand = rows.iter().map(|r| r.1).sum::<u64>().max(1);
+    html! {
+        div class={(CARD) " p-4"} {
+            h3 class={(SH) " px-0 pt-0"} { "Where the " (k1(grand)) " tokens of tool results went" }
+            div class="mt-2.5 flex flex-col gap-1.5" {
+                @for (bk, tok, cnt) in &rows {
+                    div class="grid grid-cols-[130px_minmax(0,1fr)_64px_66px] gap-2.5 items-center text-[12.5px]" {
+                        span class="text-ink2 whitespace-nowrap" { (bk.label()) }
+                        span class="h-1.5 rounded-[3px] bg-p3 relative" {
+                            i class="absolute inset-y-0 left-0 rounded-[3px]" style={"width:" (n(100.0 * num(*tok) / num(grand))) "%;background:" (bk.color())} {}
+                        }
+                        span class="font-mono text-ink text-right" { (k1(*tok)) }
+                        span class="font-mono text-ink3 text-right" { (cnt) " call" (if *cnt == 1 { "" } else { "s" }) }
+                    }
+                }
+                @if rows.is_empty() { p class=(NOTE) { "no sized tool results" } }
+            }
+            p class={(NOTE) " mt-2.5"} { "Estimated from result text (chars/4). The tool-result slice only: system prompt, CLAUDE.md and conversation history are not in it. Reads from the skills repo count as skill content." }
+        }
+    }
+}
+
+/// The session in plain-language phases: stretches of turns, what happened,
+/// and how far the context moved.
+fn phases(d: &TraceDetail) -> Markup {
+    let turns = &d.turns;
+    if turns.is_empty() {
+        return html! {
+            div class={(CARD) " p-4"} {
+                h3 class={(SH) " px-0 pt-0"} { "Phases" }
+                p class={(NOTE) " mt-2"} { "no turn ledger for this session (thin usage-log card, or the transcript is unavailable)" }
+            }
+        };
+    }
+    let n = (turns.len() / 18).clamp(3, 7);
+    let sz = turns.len().div_ceil(n);
+    let groups: Vec<&[LedgerTurn]> = turns.chunks(sz).collect();
+    html! {
+        div class={(CARD) " p-4"} {
+            h3 class={(SH) " px-0 pt-0"} { "Phases" }
+            p class={(NOTE) " mt-1 mb-2.5"} { "Stretches of turns, summarised in words; the context line is what the gateway recorded at the start and end of the stretch." }
+            ol class="list-none m-0 p-0 flex flex-col gap-0.5" {
+                @for (gi, grp) in groups.iter().enumerate() {
+                    @let calls: Vec<&LedgerCall> = grp.iter().flat_map(|t| t.calls.iter()).collect();
+                    @let kinds = {
+                        let mut k: Vec<(Bucket, usize)> = Bucket::ALL
+                            .iter()
+                            .map(|b| (*b, calls.iter().filter(|c| bucket_of(c) == *b).count()))
+                            .filter(|(_, c)| *c > 0)
+                            .collect();
+                        k.sort_by_key(|x| std::cmp::Reverse(x.1));
+                        k
+                    };
+                    @let top2 = kinds.get(..kinds.len().min(2)).unwrap_or(&kinds);
+                    @let words = if top2.is_empty() {
+                        "no tool calls".to_owned()
+                    } else {
+                        top2.iter().map(|(b, n)| format!("{} {}", n, b.label().to_lowercase())).collect::<Vec<_>>().join(", ")
+                    };
+                    @let c0 = grp.first().map_or(0, |t| t.pre.get());
+                    @let c1 = grp.last().map_or(0, |t| t.post.get());
+                    @let total = calls.len();
+                    li class="grid grid-cols-[26px_minmax(0,1fr)_minmax(60px,110px)] gap-2.5 items-center py-[7px] border-t border-ln2" {
+                        span class="font-mono text-[12px] text-ink3" { (gi + 1) }
+                        span class="min-w-0" {
+                            span class="block font-mono text-[11.5px] text-ink3" { "+" (dtf(grp.first().map_or(0, |t| t.dt.get()))) " – +" (dtf(grp.last().map_or(0, |t| t.dt.get()))) }
+                            span class="block text-[13px] text-ink" { (words) }
+                            span class="block font-mono text-[11.5px] text-ink2" { (total) " calls · context " (k1(c0)) " → " (k1(c1)) }
+                        }
+                        span class="flex h-1.5 rounded-[3px] overflow-hidden" {
+                            @for (bk, cnt) in &kinds {
+                                i class="h-full" style={"flex:" (cnt) ";background:" (bk.color())} title={(fmt(u64::try_from(*cnt).unwrap_or(u64::MAX))) " " (bk.label().to_lowercase())} {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Biggest single results the agent loaded — where churn hides.
+fn hogs(d: &TraceDetail) -> Markup {
+    let mut calls: Vec<&LedgerCall> = d
+        .turns
+        .iter()
+        .flat_map(|t| t.calls.iter())
+        .filter(|c| c.est_in.get() > 0)
+        .collect();
+    calls.sort_by_key(|c| std::cmp::Reverse(c.est_in));
+    let top: Vec<&LedgerCall> = calls.into_iter().take(8).collect();
+    html! {
+        div class={(CARD) " p-4"} {
+            h3 class={(SH) " px-0 pt-0"} { "Biggest single things the agent loaded" }
+            p class={(NOTE) " mt-1 mb-2.5"} { "One row per tool result, ranked by estimated tokens." }
+            div class="flex flex-col gap-1.5" {
+                @for c in &top {
+                    @let b = bucket_of(c);
+                    @let tgt = c.target.replace("/home/nils/", "").replace("/mnt/", "/").replace("/root/", "");
+                    @let shown: String = tgt.chars().take(96).collect();
+                    div class="grid grid-cols-[74px_minmax(0,1fr)_72px] gap-2.5 items-center text-[12.5px]" {
+                        span class="font-mono text-ink3 whitespace-nowrap" { (c.kind.label()) }
+                        span class="min-w-0 flex items-center gap-2" {
+                            span class="h-1.5 rounded-[3px] bg-p3 relative flex-none w-full" {
+                                i class="absolute inset-y-0 left-0 rounded-[3px]" style={"width:" (n(100.0 * num(c.est_in.get()) / num(top.first().map_or(1, |c| c.est_in.get())))) "%;background:" (b.color())} {}
+                            }
+                            span class="font-mono text-[11.5px] text-ink3 truncate" title=(c.target) { (shown) }
+                        }
+                        span class="font-mono text-ink text-right whitespace-nowrap" { (k1(c.est_in.get())) " tok" }
+                    }
+                }
+                @if top.is_empty() { p class=(NOTE) { "no sized tool results" } }
+            }
+        }
+    }
+}
+
+/// The full turn ledger: every turn, expandable, filterable.
+fn ledger(cx: &Cx<'_>, d: &TraceDetail) -> Markup {
+    let open = cx.ui.turn;
+    let f = cx.ui.tf;
+    let at = |turn: Option<usize>, tf: super::ui::CallFilter| {
+        cx.ui
+            .with(|u| {
+                u.turn = turn;
+                u.tf = tf;
+            })
+            .here(cx.base)
+    };
+    html! {
+        div class={(CARD) " overflow-hidden"} {
+            div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2.5 border-b border-ln bg-p2" {
+                h3 class="text-[13px] font-semibold m-0 text-ink" { "Every turn and call (" (fmt(u64::try_from(d.turns.len()).unwrap_or(u64::MAX))) ")" }
+                div class="flex flex-wrap gap-1" {
+                    @for flt in super::ui::CallFilter::ALL {
+                        a class={"border rounded px-2 py-[3px] font-mono text-[11.5px] no-underline " (if f == flt { "border-acc bg-accs text-ink" } else { "border-ln bg-p1 text-ink3 hover:text-ink" })}
+                          href=(at(open, flt)) { (flt.label()) }
+                    }
+                }
+            }
+            ol class="list-none m-0 p-0 max-h-[560px] overflow-auto" {
+                @for t in &d.turns {
+                    @let shown: Vec<&LedgerCall> = t.calls.iter().filter(|c| bucket_of(c).matches(f)).collect();
+                    @if f != super::ui::CallFilter::All && shown.is_empty() && !t.reset { continue; }
+                    @let is_open = open.is_some_and(|o| o == t.i);
+                    @let delta = if t.delta.get() > 0 { format!("Δ+{}", fmt(t.delta.get())) } else { String::new() };
+                    li class={"border-t border-ln2 " (if is_open { "bg-accs" } else { "" })} {
+                        a class="grid grid-cols-[46px_52px_minmax(0,1fr)_auto] gap-x-2.5 items-center px-3 py-[7px] no-underline hover:bg-p2"
+                          href=(at(if is_open { None } else { Some(t.i) }, f)) {
+                            span class="font-mono text-[11.5px] text-ink3" { "#" (t.i + 1) }
+                            span class="font-mono text-[11.5px] text-ink3" { "+" (dtf(t.dt.get())) }
+                            span class="min-w-0 flex flex-wrap gap-x-2.5 items-center" {
+                                @if !delta.is_empty() { span class="font-mono text-[11.5px] text-acc2" title="context increase observed at this turn" { (delta) } }
+                                @if t.reset { span class="font-mono text-[11.5px] text-warn" title="context shrank sharply: compaction or /clear" { "reset" } }
+                                span class="font-mono text-[12px] text-ink2" { (t.calls.len()) " call" (if t.calls.len() == 1 { "" } else { "s" }) }
+                            }
+                            span class="font-mono text-[11.5px] text-ink3" { "gen " (fmt(t.gen_out.get())) }
+                        }
+                        @if is_open {
+                            div class="px-3 pb-2.5 flex flex-col gap-1" {
+                                @for c in &shown {
+                                    div class="grid grid-cols-[64px_minmax(0,1fr)_auto] gap-2 items-center text-[12.5px]" {
+                                        span class="font-mono text-ink3" { (c.kind.label()) }
+                                        span class="font-mono text-[12px] text-ink2 truncate" title=(c.target) {
+                                            (c.target.chars().take(120).collect::<String>())
+                                            @if c.err { b class="text-warn" { " err" } }
+                                        }
+                                        span class="flex gap-2.5 items-center font-mono text-[11.5px] text-ink3" {
+                                            @if let Some(agent) = &c.sub {
+                                                a class="text-acc underline underline-offset-[3px]" href=(cx.ui.with(|u| { u.sub = Some(agent.clone()); u.turn = None; }).here(cx.base)) { "ledger →" }
+                                            }
+                                            @if c.est_in.get() > 0 { span { "~" (k1(c.est_in.get())) " tok" } }
+                                        }
+                                    }
+                                }
+                                @if shown.is_empty() { p class=(NOTE) { "no calls match that filter" } }
+                            }
+                        }
+                    }
+                }
+            }
+            @if d.orphan_results > 0 {
+                p class={(NOTE) " px-3 py-2 border-t border-ln2"} { (d.orphan_results) " tool results had no matching call in the ledgered window." }
+            }
+        }
+    }
+}
 
 fn patterns(cx: &Cx<'_>) -> Markup {
     let mut visits: Vec<(&SkillName, u64)> = cx.m.heat.iter().map(|(k, v)| (k, *v)).collect();
@@ -466,12 +824,13 @@ pub fn view(cx: &Cx<'_>, detail: Option<&TraceDetail>) -> Markup {
     let invokes: usize = m.stats.iter().map(|s| s.invokes).sum();
     let refs: usize = m.stats.iter().map(|s| s.refs).sum();
     let sel = m.trace(cx.ui.trace.as_ref());
+    let hidden = m.traces_total.saturating_sub(count);
     let lede = html! {
-        "Each trace is one Claude Code session, rebuilt from its transcript: every Skill tool call and every Read of a file in the skills repo, in order, subagents included. Only what the transcript proves; no guessed reasons or outcomes. Sessions on other machines are not here."
-        @if m.baby { " Baby mode shows only sessions that touched showcase skills alone, with prompts hidden." }
+        "Each trace is one Claude Code session, rebuilt from its transcript: every tool call and result, in order, subagents included — pick a session and read it top to bottom. Only what the transcript proves; no guessed reasons or outcomes. Sessions from other machines come from the usage log."
+        @if m.baby && hidden > 0 { " Baby mode hides " (hidden) " of " (m.traces_total) " sessions (showcase filter, press B)." }
     };
     html! {
-        (head("traces", "How agents walk the tree in real sessions", &lede, &[fig(&count, "sessions"), fig(&avg, "skills per session"), fig(&invokes, "Skill calls"), fig(&refs, "reference reads")]))
+        (head("traces", "What each session pulled into context", &lede, &[fig(&count, "sessions"), fig(&avg, "skills per session"), fig(&invokes, "Skill calls"), fig(&refs, "reference reads")]))
         div class="px-7 pb-8 max-[600px]:px-4" {
             @if count == 0 {
                 div class="border border-ln border-l-[3px] border-l-acc bg-p1 rounded px-3.5 py-3 mb-3.5 text-ink2 text-[13.5px]" {
@@ -484,14 +843,19 @@ pub fn view(cx: &Cx<'_>, detail: Option<&TraceDetail>) -> Markup {
                     @for (i, t) in m.traces.iter().enumerate() {
                         @let st = m.stats.get(i).cloned().unwrap_or_default();
                         @let on = sel.is_some_and(|(j, _)| j == i);
-                        a href=(cx.ui.with(|u| { u.trace = Some(t.id.clone()); u.step = None; }).here(cx.base))
+                        a href=(cx.ui.with(|u| { u.trace = Some(t.id.clone()); u.step = None; u.turn = None; u.tf = super::ui::CallFilter::All; u.sub = None; }).here(cx.base))
                           class={"flex flex-col gap-1.5 text-left border rounded px-3 py-[11px] no-underline " (if on { "border-acc bg-accs" } else { "border-ln bg-p1 hover:border-ink3" })} {
                             span class="text-sm font-medium text-ink leading-[1.35]" { (t.task) }
                             span class="font-mono text-[11.5px] text-ink3" {
-                                (stamp(t.started.as_ref().map(IsoTimestamp::as_str), 16)) " · " (t.host) " · " (t.id) " · " (t.model)
+                                (stamp(t.started.as_ref().map(IsoTimestamp::as_str), 16)) " · " (t.host) " · " (t.id)
+                                @if !t.thin { " · " (t.model) } @else { " · thin card" }
                             }
                             span class="flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs text-ink2" {
-                                span { (st.nodes.len()) " skills" } span { (st.invokes) " calls" } span { (st.refs) " refs" }
+                                @if t.thin {
+                                    span { (t.events.len()) " logged skill events" }
+                                } @else {
+                                    span { (st.nodes.len()) " skills" } span { (st.invokes) " calls" } span { (st.refs) " refs" }
+                                }
                             }
                         }
                     }
@@ -499,9 +863,19 @@ pub fn view(cx: &Cx<'_>, detail: Option<&TraceDetail>) -> Markup {
                 @if let Some((_, t)) = sel {
                     @let step = cx.ui.step.unwrap_or(usize::MAX).min(t.events.len().saturating_sub(1));
                     div class="flex flex-col gap-3.5 min-w-0" {
-                        @match detail { Some(d) => (info(d)), None => p class=(NOTE) { "trace detail unavailable" } }
-                        (replay(cx, t, step))
-                        @if let Some(d) = detail { (context_block(cx, t, d, step)) }
+                        @match detail { Some(d) => (story(cx, d)), None => p class=(NOTE) { "trace detail unavailable" } }
+                        @if let Some(d) = detail {
+                            @if !d.thin {
+                                (replay(cx, t, step))
+                                (context_block(cx, t, d, step))
+                                div class="grid grid-cols-2 gap-3.5 max-[1100px]:grid-cols-1" {
+                                    (breakdown(d))
+                                    (phases(d))
+                                }
+                                (hogs(d))
+                                (ledger(cx, d))
+                            }
+                        }
                     }
                 }
             }

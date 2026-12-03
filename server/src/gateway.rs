@@ -1,7 +1,11 @@
 //! Optional: real context growth from a claude-code-router request log
-//! (`request-logs.sqlite`). Each row is one model call; `input_tokens` is the
-//! context the model actually saw. Rows are matched to a session by the
-//! `x-claude-code-session-id` request header.
+//! (`request-logs.sqlite`). Each row is one model call. `input_tokens` is ONLY
+//! the uncached slice — a mid-session turn can log 300 there while sending 60k
+//! of context, the rest sitting in `cache_read_tokens` / `cache_write_tokens`.
+//! The context the model saw is `input + cache_read + cache_write`; plotting
+//! `input_tokens` alone makes every cached session read as noise. Rows are
+//! matched to a session by the `x-claude-code-session-id` request header
+//! (router upstream legs carry no session id and are excluded by that).
 
 use std::path::Path;
 
@@ -50,6 +54,8 @@ struct Row {
     headers: Option<String>,
     model: Option<String>,
     input: Option<i64>,
+    cache_read: Option<i64>,
+    cache_write: Option<i64>,
     output: Option<i64>,
 }
 
@@ -59,7 +65,8 @@ fn rows(db: &Path, from: &str, to: &str) -> rusqlite::Result<Vec<Row>> {
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     let mut st = conn.prepare(
-        "SELECT created_at, request_headers, model, input_tokens, output_tokens FROM request_logs \
+        "SELECT created_at, request_headers, model, input_tokens, cache_read_tokens, \
+         cache_write_tokens, output_tokens FROM request_logs \
          WHERE created_at >= ?1 AND created_at <= ?2 ORDER BY created_at",
     )?;
     st.query_map([from, to], |r| {
@@ -68,27 +75,41 @@ fn rows(db: &Path, from: &str, to: &str) -> rusqlite::Result<Vec<Row>> {
             headers: r.get(1)?,
             model: r.get(2)?,
             input: r.get(3)?,
-            output: r.get(4)?,
+            cache_read: r.get(4)?,
+            cache_write: r.get(5)?,
+            output: r.get(6)?,
         })
     })?
     .collect()
 }
 
-/// Gateway rows for this session within 48h of its start. Empty when no log
-/// is configured or it cannot be read.
+/// Gateway rows for this session, from its start to `last_dt` after it (a
+/// session whose events span days needs the window extended to its last
+/// event, capped at a week so dead sessions stay cheap). Empty when no log is
+/// configured or it cannot be read.
 #[must_use]
-pub fn growth(db: Option<&Path>, id: &ShortSessionId, start: OffsetDateTime) -> Vec<GrowthPoint> {
+pub fn growth(
+    db: Option<&Path>,
+    id: &ShortSessionId,
+    start: OffsetDateTime,
+    last_dt: Seconds,
+) -> Vec<GrowthPoint> {
     let Some(db) = db else { return Vec::new() };
+    let hours = i64::try_from(last_dt.get() / 3600 + 1).unwrap_or(48).max(48);
+    let window = Duration::hours(hours.min(24 * 7));
     let from = bound(start - Duration::seconds(15));
-    let to = bound(start + Duration::hours(48));
+    let to = bound(start + window);
     rows(db, &from, &to)
         .unwrap_or_default()
         .into_iter()
         .filter(|r| session_header(r.headers.as_deref()).starts_with(id.as_str()))
         .filter_map(|r| {
+            let input = tokens(r.input).get()
+                + tokens(r.cache_read).get()
+                + tokens(r.cache_write).get();
             Some(GrowthPoint {
                 dt: Seconds::between(start, utc(&r.created_at)?),
-                input: tokens(r.input),
+                input: TokenCount::new(input),
                 output: tokens(r.output),
                 model: ModelId::parse(r.model.unwrap_or_default()).ok()?,
             })
@@ -108,21 +129,56 @@ mod tests {
         let _ = std::fs::remove_file(&db);
         let c = Connection::open(&db)?;
         c.execute_batch(
-            "CREATE TABLE request_logs (created_at TEXT, request_headers TEXT, model TEXT, input_tokens INT, output_tokens INT);
-             INSERT INTO request_logs VALUES ('2026-12-01T10:00:05', '{\"X-Claude-Code-Session-Id\":\"abcdef12-xyz\"}', 'm', 1000, 10);
-             INSERT INTO request_logs VALUES ('2026-12-01T10:01:00.000Z', '{\"x-claude-code-session-id\":\"abcdef12-xyz\"}', 'm', 2500, 20);
-             INSERT INTO request_logs VALUES ('2026-12-01T10:00:30', '{\"x-claude-code-session-id\":\"99999999-other\"}', 'm', 9, 9);
-             INSERT INTO request_logs VALUES ('2026-12-01T10:00:40', NULL, 'leg', 7, 7);",
+            "CREATE TABLE request_logs (created_at TEXT, request_headers TEXT, model TEXT, \
+             input_tokens INT, cache_read_tokens INT, cache_write_tokens INT, output_tokens INT);
+             INSERT INTO request_logs VALUES ('2026-12-01T10:00:05', '{\"X-Claude-Code-Session-Id\":\"abcdef12-xyz\"}', 'm', 1000, 0, 0, 10);
+             INSERT INTO request_logs VALUES ('2026-12-01T10:01:00.000Z', '{\"x-claude-code-session-id\":\"abcdef12-xyz\"}', 'm', 300, 40000, 0, 20);
+             INSERT INTO request_logs VALUES ('2026-12-01T10:00:30', '{\"x-claude-code-session-id\":\"99999999-other\"}', 'm', 9, 0, 0, 9);
+             INSERT INTO request_logs VALUES ('2026-12-01T10:00:40', NULL, 'leg', 7, 7, 0, 7);",
         )?;
         drop(c);
         let id = ShortSessionId::parse("abcdef12").map_err(|_| rusqlite::Error::InvalidQuery)?;
         let start = utc("2026-12-01T10:00:00Z").ok_or(rusqlite::Error::InvalidQuery)?;
-        let g: Vec<(u64, u64)> = growth(Some(&db), &id, start)
+        let g: Vec<(u64, u64)> = growth(Some(&db), &id, start, Seconds::new(0))
             .iter()
             .map(|p| (p.dt.get(), p.input.get()))
             .collect();
-        assert_eq!(g, vec![(5, 1000), (60, 2500)]);
-        assert!(growth(None, &id, start).is_empty());
+        // The cached call's real context is 40,300, not the 300 uncached slice.
+        assert_eq!(g, vec![(5, 1000), (60, 40_300)]);
+        assert!(growth(None, &id, start, Seconds::new(0)).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn window_extends_to_the_last_event_but_caps_at_a_week() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = std::env::temp_dir().join(format!("sv-gw-w-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let db = dir.join("request-logs.sqlite");
+        let _ = std::fs::remove_file(&db);
+        let c = Connection::open(&db).map_err(|_| rusqlite::Error::InvalidQuery)?;
+        c.execute_batch(
+            "CREATE TABLE request_logs (created_at TEXT, request_headers TEXT, model TEXT, \
+             input_tokens INT, cache_read_tokens INT, cache_write_tokens INT, output_tokens INT);
+             INSERT INTO request_logs VALUES ('2026-12-01T10:00:05', '{\"x-claude-code-session-id\":\"abcdef12-xyz\"}', 'm', 1000, 0, 0, 10);
+             INSERT INTO request_logs VALUES ('2026-12-03T13:00:05', '{\"x-claude-code-session-id\":\"abcdef12-xyz\"}', 'm', 2000, 0, 0, 10);
+             INSERT INTO request_logs VALUES ('2026-12-09T10:00:05', '{\"x-claude-code-session-id\":\"abcdef12-xyz\"}', 'm', 3000, 0, 0, 10);",
+        )?;
+        drop(c);
+        let id = ShortSessionId::parse("abcdef12").map_err(|_| rusqlite::Error::InvalidQuery)?;
+        let start = utc("2026-12-01T10:00:00Z").ok_or(rusqlite::Error::InvalidQuery)?;
+        // Default 48h floor: only the first call.
+        assert_eq!(growth(Some(&db), &id, start, Seconds::new(0)).len(), 1);
+        // Events span 51h: the window extends past 48h to cover the second call.
+        assert_eq!(
+            growth(Some(&db), &id, start, Seconds::new(51 * 3600)).len(),
+            2
+        );
+        // Events span 8 days: the 7d cap keeps the day-8 call out.
+        assert_eq!(
+            growth(Some(&db), &id, start, Seconds::new(8 * 86_400)).len(),
+            2
+        );
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }

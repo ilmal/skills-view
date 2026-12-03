@@ -37,8 +37,8 @@ pub struct Snapshot {
 pub trait Source: Send + Sync {
     /// The current snapshot.
     fn snapshot(&self) -> Snapshot;
-    /// One session's detail.
-    fn detail(&self, id: &ShortSessionId) -> Option<TraceDetail>;
+    /// One session's detail; `sub` selects a subagent's own ledger.
+    fn detail(&self, id: &ShortSessionId, sub: Option<&str>) -> Option<TraceDetail>;
     /// Live data (vs. a fixed snapshot).
     fn live(&self) -> bool;
 }

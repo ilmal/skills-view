@@ -16,7 +16,7 @@
      "tier": "always-on",
      "domain": "Shop",
      "path": "release-review/SKILL.md",
-     "description": "End-to-end release review for the shop monorepo: the 6-section checklist, a dry-run deploy to staging, then a go/no-go summary. Use when asked to \"review this release\", \"is this ready to ship\" or \"run the release checklist\". ⚠️ Never deploy to production from this skill; it stops at the go/no-go report. Read [[migration-gotchas]] before approving any release that ships a migration.",
+     "description": "End-to-end release review for the shop monorepo: the 6-section checklist, a dry-run deploy to staging, then a go/no-go summary. Use when asked to \"review this release\", \"is this ready to ship\" or \"run the release checklist\". \u26a0\ufe0f Never deploy to production from this skill; it stops at the go/no-go report. Read [[migration-gotchas]] before approving any release that ships a migration.",
      "desc_chars": 384,
      "created": "2026-09-01",
      "updated": "2026-11-20",
@@ -95,7 +95,7 @@
      "tier": "always-on",
      "domain": "Meta",
      "path": "skills-doctor/SKILL.md",
-     "description": "Health check for the skills folder: frontmatter lint, bodies over 500 lines, descriptions that are cut off, and listing cost. Report-only — never edits skills. Use when asked to \"check the skills repo\".",
+     "description": "Health check for the skills folder: frontmatter lint, bodies over 500 lines, descriptions that are cut off, and listing cost. Report-only \u2014 never edits skills. Use when asked to \"check the skills repo\".",
      "desc_chars": 202,
      "created": "2026-09-01",
      "updated": "2026-11-20",
@@ -146,7 +146,7 @@
      "tier": "always-on",
      "domain": "Shop",
      "path": "checkout-timeout/SKILL.md",
-     "description": "Runbook for \"checkout hangs at payment\" tickets. Root cause is usually a stuck payment consumer, not the web app. ⚠️ 30-second timeouts come from the gateway, not the app, so app logs are a red herring. See [[queue-topology]] for the consumer layout and [[infra-map]] for host access.",
+     "description": "Runbook for \"checkout hangs at payment\" tickets. Root cause is usually a stuck payment consumer, not the web app. \u26a0\ufe0f 30-second timeouts come from the gateway, not the app, so app logs are a red herring. See [[queue-topology]] for the consumer layout and [[infra-map]] for host access.",
      "desc_chars": 284,
      "created": "2026-09-01",
      "updated": "2026-11-20",
@@ -172,7 +172,7 @@
      "tier": "always-on",
      "domain": "Shop",
      "path": "login-redirect-loop/SKILL.md",
-     "description": "Runbook for \"users bounce back to the login page\" tickets. Covers the three places the session can be dropped: the cookie scope, the CDN cache and the auth callback. Distinct from a real auth outage — check [[cache-traps]] first, a stale session cookie looks identical.",
+     "description": "Runbook for \"users bounce back to the login page\" tickets. Covers the three places the session can be dropped: the cookie scope, the CDN cache and the auth callback. Distinct from a real auth outage \u2014 check [[cache-traps]] first, a stale session cookie looks identical.",
      "desc_chars": 269,
      "created": "2026-09-01",
      "updated": "2026-11-20",
@@ -272,7 +272,7 @@
      "tier": "always-on",
      "domain": "Shop",
      "path": "email-bounce-spike/SKILL.md",
-     "description": "Runbook for a sudden spike in bounced order emails. Usually a DNS or sender-reputation change, rarely the template. ⚠️ Do not resend in bulk without approval; it makes the reputation problem worse.",
+     "description": "Runbook for a sudden spike in bounced order emails. Usually a DNS or sender-reputation change, rarely the template. \u26a0\ufe0f Do not resend in bulk without approval; it makes the reputation problem worse.",
      "desc_chars": 197,
      "created": "2026-09-01",
      "updated": "2026-11-20",
@@ -295,7 +295,7 @@
      "tier": "always-on",
      "domain": "Shop",
      "path": "migration-gotchas/SKILL.md",
-     "description": "Database migration rules for the shop. ⚠️ Never edit a migration that has been applied anywhere; add a new one. Renaming a column needs two deploys. Large backfills must run in batches or they lock the orders table.",
+     "description": "Database migration rules for the shop. \u26a0\ufe0f Never edit a migration that has been applied anywhere; add a new one. Renaming a column needs two deploys. Large backfills must run in batches or they lock the orders table.",
      "desc_chars": 215,
      "created": "2026-09-01",
      "updated": "2026-11-20",
@@ -343,7 +343,7 @@
      "tier": "always-on",
      "domain": "Shop",
      "path": "lint-rules/SKILL.md",
-     "description": "Lint conventions for the shop repo: no type assertions, no default exports, no console. ⚠️ Don't disable rules inline; fix the code or raise it. Read before writing any new TypeScript.",
+     "description": "Lint conventions for the shop repo: no type assertions, no default exports, no console. \u26a0\ufe0f Don't disable rules inline; fix the code or raise it. Read before writing any new TypeScript.",
      "desc_chars": 184,
      "created": "2026-09-01",
      "updated": "2026-11-20",
@@ -391,7 +391,7 @@
      "tier": "always-on",
      "domain": "Infra",
      "path": "infra-map/SKILL.md",
-     "description": "Operational map of the shop infrastructure: hosts, roles, databases, domains, monitoring and backups, with a diagnostic playbook. ⚠️ PROD IS LIVE — treat prod as read-only without explicit permission. Read before touching any server.",
+     "description": "Operational map of the shop infrastructure: hosts, roles, databases, domains, monitoring and backups, with a diagnostic playbook. \u26a0\ufe0f PROD IS LIVE \u2014 treat prod as read-only without explicit permission. Read before touching any server.",
      "desc_chars": 233,
      "created": "2026-09-01",
      "updated": "2026-11-20",
@@ -418,7 +418,7 @@
      "tier": "always-on",
      "domain": "Infra",
      "path": "queue-topology/SKILL.md",
-     "description": "How the order queues are wired: producers, consumers, dead-letter queues and retry policy. ⚠️ Never purge a dead-letter queue in production. Read before restarting any consumer.",
+     "description": "How the order queues are wired: producers, consumers, dead-letter queues and retry policy. \u26a0\ufe0f Never purge a dead-letter queue in production. Read before restarting any consumer.",
      "desc_chars": 177,
      "created": "2026-09-01",
      "updated": "2026-11-20",
@@ -681,14 +681,14 @@
    "entries": [
     {
      "name": "release-review",
-     "description": "End-to-end release review for the shop monorepo: the 6-section checklist, a dry-run deploy to staging, then a go/no-go summary. Use when asked to \"review this release\", \"is this ready to ship\" or \"run the release checklist\". ⚠️ Never deploy to production from this skill; it stops at the go/no-go report. Read [[migration-gotchas]] before approving any release that ships a migration.",
+     "description": "End-to-end release review for the shop monorepo: the 6-section checklist, a dry-run deploy to staging, then a go/no-go summary. Use when asked to \"review this release\", \"is this ready to ship\" or \"run the release checklist\". \u26a0\ufe0f Never deploy to production from this skill; it stops at the go/no-go report. Read [[migration-gotchas]] before approving any release that ships a migration.",
      "chars": 384,
      "tokens_est": 96,
      "visibility": "public"
     },
     {
      "name": "checkout-timeout",
-     "description": "Runbook for \"checkout hangs at payment\" tickets. Root cause is usually a stuck payment consumer, not the web app. ⚠️ 30-second timeouts come from the gateway, not the app, so app logs are a red herring. See [[queue-topology]] for the consumer layout and [[infra-map]] for host access.",
+     "description": "Runbook for \"checkout hangs at payment\" tickets. Root cause is usually a stuck payment consumer, not the web app. \u26a0\ufe0f 30-second timeouts come from the gateway, not the app, so app logs are a red herring. See [[queue-topology]] for the consumer layout and [[infra-map]] for host access.",
      "chars": 284,
      "tokens_est": 71,
      "visibility": "public"
@@ -702,7 +702,7 @@
     },
     {
      "name": "login-redirect-loop",
-     "description": "Runbook for \"users bounce back to the login page\" tickets. Covers the three places the session can be dropped: the cookie scope, the CDN cache and the auth callback. Distinct from a real auth outage — check [[cache-traps]] first, a stale session cookie looks identical.",
+     "description": "Runbook for \"users bounce back to the login page\" tickets. Covers the three places the session can be dropped: the cookie scope, the CDN cache and the auth callback. Distinct from a real auth outage \u2014 check [[cache-traps]] first, a stale session cookie looks identical.",
      "chars": 269,
      "tokens_est": 67,
      "visibility": "public"
@@ -716,7 +716,7 @@
     },
     {
      "name": "infra-map",
-     "description": "Operational map of the shop infrastructure: hosts, roles, databases, domains, monitoring and backups, with a diagnostic playbook. ⚠️ PROD IS LIVE — treat prod as read-only without explicit permission. Read before touching any server.",
+     "description": "Operational map of the shop infrastructure: hosts, roles, databases, domains, monitoring and backups, with a diagnostic playbook. \u26a0\ufe0f PROD IS LIVE \u2014 treat prod as read-only without explicit permission. Read before touching any server.",
      "chars": 233,
      "tokens_est": 58,
      "visibility": "public"
@@ -737,7 +737,7 @@
     },
     {
      "name": "migration-gotchas",
-     "description": "Database migration rules for the shop. ⚠️ Never edit a migration that has been applied anywhere; add a new one. Renaming a column needs two deploys. Large backfills must run in batches or they lock the orders table.",
+     "description": "Database migration rules for the shop. \u26a0\ufe0f Never edit a migration that has been applied anywhere; add a new one. Renaming a column needs two deploys. Large backfills must run in batches or they lock the orders table.",
      "chars": 215,
      "tokens_est": 54,
      "visibility": "public"
@@ -751,7 +751,7 @@
     },
     {
      "name": "skills-doctor",
-     "description": "Health check for the skills folder: frontmatter lint, bodies over 500 lines, descriptions that are cut off, and listing cost. Report-only — never edits skills. Use when asked to \"check the skills repo\".",
+     "description": "Health check for the skills folder: frontmatter lint, bodies over 500 lines, descriptions that are cut off, and listing cost. Report-only \u2014 never edits skills. Use when asked to \"check the skills repo\".",
      "chars": 202,
      "tokens_est": 50,
      "visibility": "public"
@@ -765,14 +765,14 @@
     },
     {
      "name": "email-bounce-spike",
-     "description": "Runbook for a sudden spike in bounced order emails. Usually a DNS or sender-reputation change, rarely the template. ⚠️ Do not resend in bulk without approval; it makes the reputation problem worse.",
+     "description": "Runbook for a sudden spike in bounced order emails. Usually a DNS or sender-reputation change, rarely the template. \u26a0\ufe0f Do not resend in bulk without approval; it makes the reputation problem worse.",
      "chars": 197,
      "tokens_est": 49,
      "visibility": "public"
     },
     {
      "name": "lint-rules",
-     "description": "Lint conventions for the shop repo: no type assertions, no default exports, no console. ⚠️ Don't disable rules inline; fix the code or raise it. Read before writing any new TypeScript.",
+     "description": "Lint conventions for the shop repo: no type assertions, no default exports, no console. \u26a0\ufe0f Don't disable rules inline; fix the code or raise it. Read before writing any new TypeScript.",
      "chars": 184,
      "tokens_est": 46,
      "visibility": "public"
@@ -786,7 +786,7 @@
     },
     {
      "name": "queue-topology",
-     "description": "How the order queues are wired: producers, consumers, dead-letter queues and retry policy. ⚠️ Never purge a dead-letter queue in production. Read before restarting any consumer.",
+     "description": "How the order queues are wired: producers, consumers, dead-letter queues and retry policy. \u26a0\ufe0f Never purge a dead-letter queue in production. Read before restarting any consumer.",
      "chars": 177,
      "tokens_est": 44,
      "visibility": "public"
@@ -981,7 +981,8 @@
        "file": "hosts.md",
        "sub": false
       }
-     ]
+     ],
+     "thin": false
     },
     {
      "id": "b71d04aa",
@@ -1032,7 +1033,8 @@
        "file": "SKILL.md",
        "sub": false
       }
-     ]
+     ],
+     "thin": false
     },
     {
      "id": "c0e5b912",
@@ -1063,7 +1065,8 @@
        "file": "SKILL.md",
        "sub": false
       }
-     ]
+     ],
+     "thin": false
     },
     {
      "id": "d4a8e330",
@@ -1087,7 +1090,8 @@
        "file": "SKILL.md",
        "sub": false
       }
-     ]
+     ],
+     "thin": false
     },
     {
      "id": "e92c7f05",
@@ -1138,7 +1142,8 @@
        "file": "report-template.md",
        "sub": false
       }
-     ]
+     ],
+     "thin": false
     },
     {
      "id": "f15b6d87",
@@ -1182,11 +1187,16 @@
        "file": "SKILL.md",
        "sub": false
       }
-     ]
+     ],
+     "thin": false
     }
    ],
    "source": "demo library",
-   "generated_at": "2026-12-02T09:00:00Z"
+   "generated_at": "2026-12-02T09:00:00Z",
+   "fleet": {
+    "sessions": 2,
+    "local": 4
+   }
   }
  },
  "details": {
@@ -1304,19 +1314,170 @@
    "skills": {
     "queue-topology": {
      "est": 6080,
-     "path": "queue-topology/SKILL.md"
+     "path": "queue-topology/SKILL.md",
+     "skillmd": 4377,
+     "refs": 1703
     },
     "infra-map": {
      "est": 18050,
-     "path": "infra-map/SKILL.md"
+     "path": "infra-map/SKILL.md",
+     "skillmd": 12996,
+     "refs": 5054
     },
     "checkout-timeout": {
      "est": 1995,
-     "path": "checkout-timeout/SKILL.md"
+     "path": "checkout-timeout/SKILL.md",
+     "skillmd": 1436,
+     "refs": 559
     }
    },
    "base_tokens": 18326,
-   "generated_at": "2026-12-02T09:00:00Z"
+   "generated_at": "2026-12-02T09:00:00Z",
+   "base_parts": {
+    "listing": 1133,
+    "main_md": 410,
+    "memory_md": 285
+   },
+   "turns": [
+    {
+     "i": 0,
+     "dt": 13,
+     "gen_out": 444,
+     "calls": [
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/checkout-timeout/SKILL.md",
+       "est_in": 2400,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 23423,
+     "post": 23423,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 1,
+     "dt": 42,
+     "gen_out": 588,
+     "calls": [
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/shop/src/routes/checkout/+page.svelte",
+       "est_in": 310,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/queue-topology/SKILL.md",
+       "est_in": 3300,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 24638,
+     "post": 24638,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 2,
+     "dt": 49,
+     "gen_out": 99,
+     "calls": [
+      {
+       "tool": "Grep",
+       "kind": "search",
+       "target": "pattern: createCheckout",
+       "est_in": 90,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/queue-topology/references/consumers.md",
+       "est_in": 600,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 24638,
+     "post": 24638,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 3,
+     "dt": 57,
+     "gen_out": 128,
+     "calls": [
+      {
+       "tool": "Edit",
+       "kind": "other",
+       "target": "/home/dev/shop/src/lib/payments.ts",
+       "est_in": 150,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/infra-map/SKILL.md",
+       "est_in": 3300,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 28593,
+     "post": 28593,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 4,
+     "dt": 95,
+     "gen_out": 286,
+     "calls": [
+      {
+       "tool": "Bash",
+       "kind": "bash",
+       "target": "gh pr view 128 --json statusCheckRollup",
+       "est_in": 210,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/infra-map/references/hosts.md",
+       "est_in": 950,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 32912,
+     "post": 32912,
+     "delta": 0,
+     "reset": false
+    }
+   ],
+   "subs": [
+    {
+     "agent": "a1f2",
+     "agent_type": "Explore",
+     "description": "find every call site of createCheckout"
+    }
+   ],
+   "sub": null,
+   "truncated": false,
+   "orphan_results": 0,
+   "thin": false
   },
   "b71d04aa": {
    "id": "b71d04aa",
@@ -1456,19 +1617,205 @@
    "skills": {
     "migration-gotchas": {
      "est": 2945,
-     "path": "migration-gotchas/SKILL.md"
+     "path": "migration-gotchas/SKILL.md",
+     "skillmd": 2120,
+     "refs": 825
     },
     "lint-rules": {
      "est": 855,
-     "path": "lint-rules/SKILL.md"
+     "path": "lint-rules/SKILL.md",
+     "skillmd": 615,
+     "refs": 240
     },
     "release-review": {
      "est": 3990,
-     "path": "release-review/SKILL.md"
+     "path": "release-review/SKILL.md",
+     "skillmd": 2872,
+     "refs": 1118
     }
    },
    "base_tokens": 18716,
-   "generated_at": "2026-12-02T09:00:00Z"
+   "generated_at": "2026-12-02T09:00:00Z",
+   "base_parts": {
+    "listing": 1133,
+    "main_md": 410,
+    "memory_md": 285
+   },
+   "turns": [
+    {
+     "i": 0,
+     "dt": 13,
+     "gen_out": 166,
+     "calls": [
+      {
+       "tool": "Bash",
+       "kind": "bash",
+       "target": "pnpm vitest run tests/checkout.spec.ts",
+       "est_in": 420,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Skill",
+       "kind": "skill",
+       "target": "release-review",
+       "est_in": 12,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 20070,
+     "post": 20070,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 1,
+     "dt": 51,
+     "gen_out": 103,
+     "calls": [
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/shop/src/routes/checkout/+page.svelte",
+       "est_in": 310,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/release-review/SKILL.md",
+       "est_in": 1800,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 23119,
+     "post": 23119,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 2,
+     "dt": 62,
+     "gen_out": 90,
+     "calls": [
+      {
+       "tool": "Grep",
+       "kind": "search",
+       "target": "pattern: createCheckout",
+       "est_in": 90,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/release-review/references/checklist.md",
+       "est_in": 1400,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 23840,
+     "post": 23840,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 3,
+     "dt": 102,
+     "gen_out": 176,
+     "calls": [
+      {
+       "tool": "Edit",
+       "kind": "other",
+       "target": "/home/dev/shop/src/lib/payments.ts",
+       "est_in": 150,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/migration-gotchas/SKILL.md",
+       "est_in": 1800,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 27399,
+     "post": 27399,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 4,
+     "dt": 125,
+     "gen_out": 593,
+     "calls": [
+      {
+       "tool": "Bash",
+       "kind": "bash",
+       "target": "gh pr view 128 --json statusCheckRollup",
+       "est_in": 210,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/migration-gotchas/references/zero-downtime.md",
+       "est_in": 950,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 31234,
+     "post": 31234,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 5,
+     "dt": 164,
+     "gen_out": 225,
+     "calls": [
+      {
+       "tool": "Bash",
+       "kind": "bash",
+       "target": "pnpm vitest run tests/checkout.spec.ts",
+       "est_in": 420,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/lint-rules/SKILL.md",
+       "est_in": 1800,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 33615,
+     "post": 33615,
+     "delta": 0,
+     "reset": false
+    }
+   ],
+   "subs": [
+    {
+     "agent": "a1f2",
+     "agent_type": "Explore",
+     "description": "find every call site of createCheckout"
+    }
+   ],
+   "sub": null,
+   "truncated": false,
+   "orphan_results": 0,
+   "thin": false
   },
   "c0e5b912": {
    "id": "c0e5b912",
@@ -1546,19 +1893,124 @@
    "skills": {
     "webhook-retry-storm": {
      "est": 2280,
-     "path": "webhook-retry-storm/SKILL.md"
+     "path": "webhook-retry-storm/SKILL.md",
+     "skillmd": 1641,
+     "refs": 639
     },
     "login-redirect-loop": {
      "est": 1520,
-     "path": "login-redirect-loop/SKILL.md"
+     "path": "login-redirect-loop/SKILL.md",
+     "skillmd": 1094,
+     "refs": 426
     },
     "cache-traps": {
      "est": 1330,
-     "path": "cache-traps/SKILL.md"
+     "path": "cache-traps/SKILL.md",
+     "skillmd": 957,
+     "refs": 373
     }
    },
    "base_tokens": 19494,
-   "generated_at": "2026-12-02T09:00:00Z"
+   "generated_at": "2026-12-02T09:00:00Z",
+   "base_parts": {
+    "listing": 1133,
+    "main_md": 410,
+    "memory_md": 285
+   },
+   "turns": [
+    {
+     "i": 0,
+     "dt": 8,
+     "gen_out": 421,
+     "calls": [
+      {
+       "tool": "Bash",
+       "kind": "bash",
+       "target": "pnpm vitest run tests/checkout.spec.ts",
+       "est_in": 420,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/webhook-retry-storm/SKILL.md",
+       "est_in": 3300,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 20650,
+     "post": 20650,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 1,
+     "dt": 19,
+     "gen_out": 104,
+     "calls": [
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/shop/src/routes/checkout/+page.svelte",
+       "est_in": 310,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/login-redirect-loop/SKILL.md",
+       "est_in": 1800,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 26551,
+     "post": 31516,
+     "delta": 4965,
+     "reset": false
+    },
+    {
+     "i": 2,
+     "dt": 55,
+     "gen_out": 250,
+     "calls": [
+      {
+       "tool": "Grep",
+       "kind": "search",
+       "target": "pattern: createCheckout",
+       "est_in": 90,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/cache-traps/SKILL.md",
+       "est_in": 3300,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 32916,
+     "post": 32916,
+     "delta": 0,
+     "reset": false
+    }
+   ],
+   "subs": [
+    {
+     "agent": "a1f2",
+     "agent_type": "Explore",
+     "description": "find every call site of createCheckout"
+    }
+   ],
+   "sub": null,
+   "truncated": false,
+   "orphan_results": 0,
+   "thin": false
   },
   "d4a8e330": {
    "id": "d4a8e330",
@@ -1623,15 +2075,91 @@
    "skills": {
     "payments-flow": {
      "est": 3610,
-     "path": "payments-flow/SKILL.md"
+     "path": "payments-flow/SKILL.md",
+     "skillmd": 2599,
+     "refs": 1011
     },
     "export-missing-rows": {
      "est": 1140,
-     "path": "export-missing-rows/SKILL.md"
+     "path": "export-missing-rows/SKILL.md",
+     "skillmd": 820,
+     "refs": 320
     }
    },
    "base_tokens": 20264,
-   "generated_at": "2026-12-02T09:00:00Z"
+   "generated_at": "2026-12-02T09:00:00Z",
+   "base_parts": {
+    "listing": 1133,
+    "main_md": 410,
+    "memory_md": 285
+   },
+   "turns": [
+    {
+     "i": 0,
+     "dt": 33,
+     "gen_out": 361,
+     "calls": [
+      {
+       "tool": "Bash",
+       "kind": "bash",
+       "target": "pnpm vitest run tests/checkout.spec.ts",
+       "est_in": 420,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/export-missing-rows/SKILL.md",
+       "est_in": 3300,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 22458,
+     "post": 22458,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 1,
+     "dt": 41,
+     "gen_out": 504,
+     "calls": [
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/shop/src/routes/checkout/+page.svelte",
+       "est_in": 310,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/payments-flow/SKILL.md",
+       "est_in": 2400,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 28186,
+     "post": 28186,
+     "delta": 0,
+     "reset": false
+    }
+   ],
+   "subs": [
+    {
+     "agent": "a1f2",
+     "agent_type": "Explore",
+     "description": "find every call site of createCheckout"
+    }
+   ],
+   "sub": null,
+   "truncated": false,
+   "orphan_results": 0,
+   "thin": false
   },
   "e92c7f05": {
    "id": "e92c7f05",
@@ -1765,19 +2293,181 @@
    "skills": {
     "lint-rules": {
      "est": 855,
-     "path": "lint-rules/SKILL.md"
+     "path": "lint-rules/SKILL.md",
+     "skillmd": 615,
+     "refs": 240
     },
     "pr-slop-check": {
      "est": 1330,
-     "path": "pr-slop-check/SKILL.md"
+     "path": "pr-slop-check/SKILL.md",
+     "skillmd": 957,
+     "refs": 373
     },
     "code-review-practice": {
      "est": 1995,
-     "path": "code-review-practice/SKILL.md"
+     "path": "code-review-practice/SKILL.md",
+     "skillmd": 1436,
+     "refs": 559
     }
    },
    "base_tokens": 18421,
-   "generated_at": "2026-12-02T09:00:00Z"
+   "generated_at": "2026-12-02T09:00:00Z",
+   "base_parts": {
+    "listing": 1133,
+    "main_md": 410,
+    "memory_md": 285
+   },
+   "turns": [
+    {
+     "i": 0,
+     "dt": 5,
+     "gen_out": 224,
+     "calls": [
+      {
+       "tool": "Bash",
+       "kind": "bash",
+       "target": "pnpm vitest run tests/checkout.spec.ts",
+       "est_in": 420,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Skill",
+       "kind": "skill",
+       "target": "pr-slop-check",
+       "est_in": 12,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 18841,
+     "post": 18841,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 1,
+     "dt": 38,
+     "gen_out": 123,
+     "calls": [
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/pr-slop-check/SKILL.md",
+       "est_in": 3300,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 26582,
+     "post": 26582,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 2,
+     "dt": 64,
+     "gen_out": 546,
+     "calls": [
+      {
+       "tool": "Grep",
+       "kind": "search",
+       "target": "pattern: createCheckout",
+       "est_in": 90,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/pr-slop-check/references/patterns.md",
+       "est_in": 1400,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 28266,
+     "post": 28266,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 3,
+     "dt": 78,
+     "gen_out": 334,
+     "calls": [
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/lint-rules/SKILL.md",
+       "est_in": 2400,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 29135,
+     "post": 29135,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 4,
+     "dt": 89,
+     "gen_out": 160,
+     "calls": [
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/code-review-practice/SKILL.md",
+       "est_in": 3300,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 35471,
+     "post": 35471,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 5,
+     "dt": 124,
+     "gen_out": 390,
+     "calls": [
+      {
+       "tool": "Bash",
+       "kind": "bash",
+       "target": "pnpm vitest run tests/checkout.spec.ts",
+       "est_in": 420,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/pr-slop-check/references/report-template.md",
+       "est_in": 1400,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 41249,
+     "post": 41249,
+     "delta": 0,
+     "reset": false
+    }
+   ],
+   "subs": [
+    {
+     "agent": "a1f2",
+     "agent_type": "Explore",
+     "description": "find every call site of createCheckout"
+    }
+   ],
+   "sub": null,
+   "truncated": false,
+   "orphan_results": 0,
+   "thin": false
   },
   "f15b6d87": {
    "id": "f15b6d87",
@@ -1886,19 +2576,156 @@
    "skills": {
     "incident-autopsy": {
      "est": 1710,
-     "path": "incident-autopsy/SKILL.md"
+     "path": "incident-autopsy/SKILL.md",
+     "skillmd": 1231,
+     "refs": 479
     },
     "email-bounce-spike": {
      "est": 855,
-     "path": "email-bounce-spike/SKILL.md"
+     "path": "email-bounce-spike/SKILL.md",
+     "skillmd": 615,
+     "refs": 240
     },
     "observability-map": {
      "est": 2090,
-     "path": "observability-map/SKILL.md"
+     "path": "observability-map/SKILL.md",
+     "skillmd": 1504,
+     "refs": 586
     }
    },
    "base_tokens": 17955,
-   "generated_at": "2026-12-02T09:00:00Z"
+   "generated_at": "2026-12-02T09:00:00Z",
+   "base_parts": {
+    "listing": 1133,
+    "main_md": 410,
+    "memory_md": 285
+   },
+   "turns": [
+    {
+     "i": 0,
+     "dt": 4,
+     "gen_out": 80,
+     "calls": [
+      {
+       "tool": "Bash",
+       "kind": "bash",
+       "target": "pnpm vitest run tests/checkout.spec.ts",
+       "est_in": 420,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Skill",
+       "kind": "skill",
+       "target": "incident-autopsy",
+       "est_in": 12,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 18263,
+     "post": 18263,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 1,
+     "dt": 39,
+     "gen_out": 361,
+     "calls": [
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/shop/src/routes/checkout/+page.svelte",
+       "est_in": 310,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/incident-autopsy/SKILL.md",
+       "est_in": 3300,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 25480,
+     "post": 25480,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 2,
+     "dt": 54,
+     "gen_out": 548,
+     "calls": [
+      {
+       "tool": "Grep",
+       "kind": "search",
+       "target": "pattern: createCheckout",
+       "est_in": 90,
+       "err": false,
+       "sub": null
+      },
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/incident-autopsy/references/timeline-template.md",
+       "est_in": 950,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 25890,
+     "post": 25890,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 3,
+     "dt": 74,
+     "gen_out": 110,
+     "calls": [
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/email-bounce-spike/SKILL.md",
+       "est_in": 3300,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 26993,
+     "post": 26993,
+     "delta": 0,
+     "reset": false
+    },
+    {
+     "i": 4,
+     "dt": 96,
+     "gen_out": 525,
+     "calls": [
+      {
+       "tool": "Read",
+       "kind": "read",
+       "target": "/home/dev/.claude/skills/observability-map/SKILL.md",
+       "est_in": 1800,
+       "err": false,
+       "sub": null
+      }
+     ],
+     "pre": 32820,
+     "post": 32820,
+     "delta": 0,
+     "reset": false
+    }
+   ],
+   "subs": [],
+   "sub": null,
+   "truncated": false,
+   "orphan_results": 0,
+   "thin": false
   }
  }
 }

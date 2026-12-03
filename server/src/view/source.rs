@@ -35,8 +35,8 @@ impl Source for Live {
         }
     }
 
-    fn detail(&self, id: &ShortSessionId) -> Option<TraceDetail> {
-        transcripts::trace_detail(&self.cfg, &self.cache, id)
+    fn detail(&self, id: &ShortSessionId, sub: Option<&str>) -> Option<TraceDetail> {
+        transcripts::trace_detail(&self.cfg, &self.cache, id, sub)
     }
 
     fn live(&self) -> bool {
@@ -88,8 +88,10 @@ impl Source for Demo {
         self.snap.clone()
     }
 
-    fn detail(&self, id: &ShortSessionId) -> Option<TraceDetail> {
-        self.details.get(id).cloned()
+    fn detail(&self, id: &ShortSessionId, sub: Option<&str>) -> Option<TraceDetail> {
+        let mut d = self.details.get(id).cloned()?;
+        d.sub = sub.map(ToString::to_string);
+        Some(d)
     }
 
     fn live(&self) -> bool {
@@ -108,7 +110,7 @@ mod tests {
         assert!(!s.skills.skills.is_empty());
         assert!(!s.traces.traces.is_empty());
         let first = s.traces.traces.first().map(|t| t.id.clone());
-        assert!(first.is_some_and(|id| d.detail(&id).is_some()));
+        assert!(first.is_some_and(|id| d.detail(&id, None).is_some()));
         Ok(())
     }
 }

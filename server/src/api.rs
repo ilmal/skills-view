@@ -292,6 +292,24 @@ impl TraceEvent {
             Self::Invoke { node, .. } | Self::Read { node, .. } | Self::Ref { node, .. } => node,
         }
     }
+
+    /// Seconds since the session started.
+    #[must_use]
+    pub const fn dt(&self) -> Seconds {
+        match self {
+            Self::Invoke { dt, .. }
+            | Self::Read { dt, .. }
+            | Self::Ref { dt, .. } => *dt,
+        }
+    }
+
+    /// Made by a subagent.
+    #[must_use]
+    pub const fn sub(&self) -> bool {
+        match self {
+            Self::Invoke { sub, .. } | Self::Read { sub, .. } | Self::Ref { sub, .. } => *sub,
+        }
+    }
 }
 
 /// One session.
@@ -311,6 +329,19 @@ pub struct Trace {
     pub project: String,
     /// Steps in order.
     pub events: Vec<TraceEvent>,
+    /// From the usage log only (another machine; no cn1 transcript).
+    #[serde(default)]
+    pub thin: bool,
+}
+
+/// Sessions in the usage log from other machines: the skill events are known,
+/// the transcript (and so the full ledger) is not on this host.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Fleet {
+    /// Distinct sessions seen in the log over the window.
+    pub sessions: UseCount,
+    /// Sessions on this host's transcripts (the rest are thin cards).
+    pub local: UseCount,
 }
 
 /// `/api/traces`.
@@ -320,6 +351,9 @@ pub struct Traces {
     pub traces: Vec<Trace>,
     /// Where they came from.
     pub source: String,
+    /// Fleet machines in the usage log.
+    #[serde(default)]
+    pub fleet: Fleet,
     /// When this response was built.
     pub generated_at: IsoTimestamp,
 }
@@ -331,7 +365,8 @@ pub struct Traces {
 pub struct GrowthPoint {
     /// Seconds since start.
     pub dt: Seconds,
-    /// Input tokens: the context the model saw.
+    /// Context the model saw: `input_tokens + cache_read + cache_write`.
+    /// (`input_tokens` alone is only the uncached slice and is never plotted.)
     pub input: TokenCount,
     /// Output tokens.
     pub output: TokenCount,
@@ -342,10 +377,145 @@ pub struct GrowthPoint {
 /// Estimated weight of a skill when read.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillWeight {
-    /// SKILL.md + references, bytes ÷ 4.
+    /// SKILL.md + the references actually read, bytes ÷ 4.
     pub est: TokenCount,
+    /// SKILL.md alone, bytes ÷ 4.
+    #[serde(default)]
+    pub skillmd: TokenCount,
+    /// The references actually read, bytes ÷ 4.
+    #[serde(default)]
+    pub refs: TokenCount,
     /// SKILL.md path.
     pub path: RelPath,
+}
+
+/// What a call fetched (`mcp::tool` when an MCP tool, `other` otherwise).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CallKind {
+    /// Skill tool invocation.
+    Skill,
+    /// File read.
+    Read,
+    /// Grep / Glob search.
+    Search,
+    /// Bash command.
+    Bash,
+    /// `Task` / `Agent` subagent launch.
+    Task,
+    /// `WebFetch` / `WebSearch`.
+    Web,
+    /// Plan-mode tools.
+    Plan,
+    /// `AskUserQuestion`.
+    Ask,
+    /// `Edit` / `Write` / `NotebookEdit`.
+    Edit,
+    /// Anything else.
+    Other,
+}
+
+impl CallKind {
+    const NAMES: [(&'static str, Self); 15] = [
+        ("Skill", Self::Skill),
+        ("Task", Self::Task),
+        ("Agent", Self::Task),
+        ("Read", Self::Read),
+        ("Grep", Self::Search),
+        ("Glob", Self::Search),
+        ("Bash", Self::Bash),
+        ("WebFetch", Self::Web),
+        ("WebSearch", Self::Web),
+        ("Edit", Self::Edit),
+        ("Write", Self::Edit),
+        ("NotebookEdit", Self::Edit),
+        ("TodoWrite", Self::Plan),
+        ("EnterPlanMode", Self::Plan),
+        ("ExitPlanMode", Self::Plan),
+    ];
+
+    /// From the tool name; `AskUserQuestion` and `mcp__`-prefixed handled too.
+    #[must_use]
+    pub fn parse(tool: &str) -> Self {
+        if tool == "AskUserQuestion" {
+            return Self::Ask;
+        }
+        Self::NAMES
+            .into_iter()
+            .find(|(n, _)| *n == tool)
+            .map_or(Self::Other, |(_, k)| k)
+    }
+
+    /// Display label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Skill => "Skill",
+            Self::Read => "Read",
+            Self::Search => "Search",
+            Self::Bash => "Bash",
+            Self::Task => "Subagent",
+            Self::Web => "Web",
+            Self::Plan => "Plan",
+            Self::Ask => "Ask",
+            Self::Edit => "Edit",
+            Self::Other => "Other",
+        }
+    }
+}
+
+/// One tool call inside a turn, with its result's estimated size.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LedgerCall {
+    /// Tool name as the transcript spells it.
+    pub tool: String,
+    /// Normalized kind.
+    pub kind: CallKind,
+    /// File path, command, url, pattern… (trimmable, may be empty).
+    pub target: String,
+    /// Result text chars ÷ 4 (images flat ~1,400).
+    pub est_in: TokenCount,
+    /// The call errored.
+    #[serde(default)]
+    pub err: bool,
+    /// Launched this subagent (its `agent-<id>` suffix, for click-through).
+    #[serde(default)]
+    pub sub: Option<String>,
+}
+
+/// One assistant turn: generated text + its tool calls, with the observed
+/// context change around it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LedgerTurn {
+    /// Turn number from 0.
+    pub i: usize,
+    /// Seconds since session start.
+    pub dt: Seconds,
+    /// Generated text chars ÷ 4.
+    pub gen_out: TokenCount,
+    /// Tool calls in order.
+    pub calls: Vec<LedgerCall>,
+    /// Context before this turn's calls (last gateway call at/before `dt`).
+    pub pre: TokenCount,
+    /// Context on the first gateway call at/after `dt`.
+    pub post: TokenCount,
+    /// `post - pre`.
+    pub delta: TokenCount,
+    /// Context shrank >20%: compaction or /clear.
+    #[serde(default)]
+    pub reset: bool,
+}
+
+/// A subagent of this session (from `subagents/agent-*.meta.json`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SubMeta {
+    /// `agent-<id>` suffix.
+    pub agent: String,
+    /// The Task/Agent tool that launched it.
+    pub agent_type: String,
+    /// Its description.
+    #[serde(default)]
+    pub description: String,
 }
 
 /// `/api/trace-detail`.
@@ -369,6 +539,27 @@ pub struct TraceDetail {
     pub skills: BTreeMap<SkillName, SkillWeight>,
     /// The always-on listing.
     pub base_tokens: TokenCount,
+    /// The always-on floor split: `listing`, `main_md`, project `memory_md`.
+    #[serde(default)]
+    pub base_parts: BTreeMap<String, TokenCount>,
+    /// Full turn ledger: every tool call and its result size.
+    #[serde(default)]
+    pub turns: Vec<LedgerTurn>,
+    /// Subagents of this session.
+    #[serde(default)]
+    pub subs: Vec<SubMeta>,
+    /// Set when this is a subagent's own ledger (`?sub=<agent>`).
+    #[serde(default)]
+    pub sub: Option<String>,
+    /// Huge transcript: only the tail was ledgered.
+    #[serde(default)]
+    pub truncated: bool,
+    /// Tool results with no matching call (scrolled out of the tail).
+    #[serde(default)]
+    pub orphan_results: u64,
+    /// From the usage log only (another machine; no transcript here).
+    #[serde(default)]
+    pub thin: bool,
     /// When this response was built.
     pub generated_at: IsoTimestamp,
 }

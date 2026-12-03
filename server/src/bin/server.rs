@@ -80,7 +80,7 @@ async fn trace_detail(State(a): Shared, Query(q): Query<HashMap<String, String>>
     else {
         return fail(StatusCode::BAD_REQUEST, "id must be 8 hex characters");
     };
-    json(a, move |a| transcripts::trace_detail(&a.cfg, &a.cache, &id)).await
+    json(a, move |a| transcripts::trace_detail(&a.cfg, &a.cache, &id, None)).await
 }
 
 fn header_layer(name: &'static str, value: &'static str) -> SetResponseHeaderLayer<HeaderValue> {

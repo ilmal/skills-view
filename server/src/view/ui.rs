@@ -124,6 +124,80 @@ impl SortKey {
     }
 }
 
+/// Call-type filter for a trace's raw ledger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallFilter {
+    /// Everything.
+    All,
+    /// Skill invocations plus reads of skills-repo files.
+    Skills,
+    /// File reads outside the skills repo.
+    Reads,
+    /// Grep / Glob.
+    Search,
+    /// `Task` / `Agent` launches.
+    Subagents,
+    /// `WebFetch` / `WebSearch`.
+    Web,
+    /// Bash.
+    Bash,
+    /// Edits and the rest.
+    Other,
+}
+
+impl CallFilter {
+    /// Every filter, in chip order.
+    pub const ALL: [Self; 8] = [
+        Self::All,
+        Self::Skills,
+        Self::Reads,
+        Self::Search,
+        Self::Subagents,
+        Self::Web,
+        Self::Bash,
+        Self::Other,
+    ];
+
+    /// Query value.
+    #[must_use]
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Skills => "skills",
+            Self::Reads => "reads",
+            Self::Search => "search",
+            Self::Subagents => "subs",
+            Self::Web => "web",
+            Self::Bash => "bash",
+            Self::Other => "other",
+        }
+    }
+
+    /// Chip label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Skills => "Skills",
+            Self::Reads => "Reads",
+            Self::Search => "Search",
+            Self::Subagents => "Subagents",
+            Self::Web => "Web",
+            Self::Bash => "Bash",
+            Self::Other => "Edits",
+        }
+    }
+
+    /// From a query value; junk falls back to `All`.
+    #[must_use]
+    pub fn parse(s: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|f| f.slug() == s)
+            .unwrap_or(Self::All)
+    }
+}
+
 /// The parsed URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ui {
@@ -153,6 +227,12 @@ pub struct Ui {
     pub trace: Option<ShortSessionId>,
     /// Replay step; `None` is the last.
     pub step: Option<usize>,
+    /// Expanded turn in the raw ledger.
+    pub turn: Option<usize>,
+    /// Raw-ledger call filter.
+    pub tf: CallFilter,
+    /// Subagent whose own ledger is shown.
+    pub sub: Option<String>,
     /// Inventory sort.
     pub sort: SortKey,
     /// Inventory sort direction.
@@ -177,6 +257,9 @@ impl Default for Ui {
             exq: String::new(),
             trace: None,
             step: None,
+            turn: None,
+            tf: CallFilter::All,
+            sub: None,
             sort: SortKey::Kind,
             desc: false,
             baby: true,
@@ -254,6 +337,12 @@ impl Ui {
                 .get("trace")
                 .and_then(|s| ShortSessionId::parse(s.as_str()).ok()),
             step: q.get("step").and_then(|s| s.parse().ok()),
+            turn: q.get("turn").and_then(|s| s.parse().ok()),
+            tf: q.get("tf").map_or(CallFilter::All, |s| CallFilter::parse(s)),
+            sub: q
+                .get("sub")
+                .map(|s| s.chars().take(64).collect::<String>())
+                .filter(|s| s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')),
             sort,
             desc: q
                 .get("dir")
@@ -320,6 +409,15 @@ impl Ui {
         }
         if let Some(s) = self.step {
             p.push(("step", s.to_string()));
+        }
+        if let Some(t) = self.turn {
+            p.push(("turn", t.to_string()));
+        }
+        if self.tf != CallFilter::All {
+            p.push(("tf", self.tf.slug().to_owned()));
+        }
+        if let Some(s) = &self.sub {
+            p.push(("sub", s.clone()));
         }
         if self.sort != d.sort || self.desc == self.sort.ascending_first() {
             p.push(("sort", self.sort.slug().to_owned()));
