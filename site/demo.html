@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>skills-view demo</title>
+<meta name="description" content="Live demo of skills-view on an imaginary skills library. The real app, demo data.">
+<style>html,body{margin:0;background:#1f1f1f;color:#ccc}.demo-pill{display:inline-block;margin-left:6px;font:600 11px/18px system-ui,sans-serif;color:#fff;background:#0078d4;border-radius:999px;padding:0 8px;text-decoration:none;vertical-align:1px}.demo-pill:hover{background:#1087e6}</style>
+</head>
+<body>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="app.css">
+<div class="ide">
+<div class="tb"><div class="brand"><i></i><span><b>skills-view</b> <a class="demo-pill" href="index.html" target="_top" title="Back to the write-up">demo</a></span></div><nav class="tabs" aria-label="Views"><a href="#map" data-v="map">Map <span>tree</span></a><a href="#traces" data-v="traces">Traces <span>sessions</span></a><a href="#context" data-v="context">Context <span>tokens</span></a><a href="#inventory" data-v="inventory">Inventory <span>table</span></a></nav><button type="button" class="babybtn" id="baby" title="Showcase filter (B)">Baby mode</button><button type="button" class="tbbtn" id="btn-ex">Files</button></div>
+<aside class="ex" id="ex" aria-label="Explorer"><div class="ph">Explorer <b id="exn"></b></div><div class="exq"><input id="exq" type="search" placeholder="Filter skills and files" autocomplete="off" aria-label="Filter skills and files"></div><div class="tree" id="tree-ex"></div></aside>
+<div class="ed" id="ed"></div>
+<aside class="ins" id="ins" aria-label="Inspector"><div class="insh"><span class="t" id="ins-t"></span><button type="button" class="ib x" id="ins-x">Close</button></div><div class="insb" id="ins-b"></div></aside>
+<div class="sb" id="sb"></div>
+</div>
+<div class="scrimx" id="scrimx"></div><div class="tipx" id="tipx"></div>
+<script src="d3.min.js"></script>
+<script src="demo-api.js"></script>
+<script src="demo-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

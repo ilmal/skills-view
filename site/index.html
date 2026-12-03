@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>skills-view</title>
+<meta name="description" content="skills-view: an open-source map of a Claude Code skills folder. What is a skill, what is knowledge, what it costs in context, and how agents actually walk it. With a live demo.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f0f0f' stroke='%233c3c3c'/%3E%3Cg fill='none' stroke='%236e7681' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M8 16C14 16 13 7 20 7'/%3E%3Cpath d='M8 16C14 16 14 13 20 13'/%3E%3Cpath d='M8 16C14 16 14 19 20 19'/%3E%3Cpath d='M8 16C14 16 13 25 20 25'/%3E%3C/g%3E%3Ccircle cx='8' cy='16' r='3.4' fill='%23e6e6e6'/%3E%3Crect x='19' y='4.2' width='5.6' height='5.6' rx='1.2' fill='%233794ff'/%3E%3Ccircle cx='22' cy='13' r='2.9' fill='%233fae96'/%3E%3Ccircle cx='22' cy='19' r='2.9' fill='%23c99a1c'/%3E%3Ccircle cx='22' cy='25' r='2.9' fill='%23b180d7'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE   a developer's own project write-up: first person, plain, specific, calm
+   IDEA    an engineering blog post with the working tool embedded in it, like a lab notebook with the instrument on the bench
+   PICTURE the real app, live, framed under the title; small exact figures in the text (kinds grid, budget bar, trace format)
+   COLOUR  the app's VS Code dark: near-black ground, #0078d4 blue for links and actions, type colours only where they mean something
+   TYPE    Inter Tight 700 titles, Inter 17px text, JetBrains Mono for names, paths and code
+   LAYOUT  one 680px reading column; figures break out to 1080px; demo frame full width of the content area */
+:root{color-scheme:dark;--bg:#111214;--p1:#17191d;--p2:#1e2026;--ln:#2a2d34;--ln2:#212329;--ink:#e6e8eb;--ink2:#aab1bb;--ink3:#80878f;--acc:#0078d4;--acc2:#4daafc;--warn:#f48771;--sk:#3794ff;--rb:#3fae96;--gt:#d4a42a;--mp:#b180d7;--ui:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;--disp:"Inter Tight","Inter",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.7 var(--ui);overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:var(--acc2);text-underline-offset:3px}
+a:hover{color:#7cc2ff}
+:focus-visible{outline:2px solid var(--acc2);outline-offset:2px;border-radius:4px}
+code{font:400 .86em var(--mono);background:var(--p2);border:1px solid var(--ln2);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
+.col{max-width:680px;margin:0 auto;padding:0 max(5vw,18px)}
+.wide{max-width:1120px;margin:0 auto;padding:0 max(4vw,16px)}
+/* nav */
+.nav{position:sticky;top:0;z-index:10;background:rgba(17,18,20,.86);backdrop-filter:blur(10px);border-bottom:1px solid var(--ln2)}
+.nav .wide{display:flex;align-items:center;gap:18px;min-height:58px}
+.brand{display:flex;align-items:center;gap:10px;font:600 15.5px var(--mono);color:var(--ink);text-decoration:none;white-space:nowrap}
+.brand:hover{color:var(--ink)}
+.nav .links{margin-left:auto;display:flex;gap:2px;flex-wrap:wrap}
+.nav .links a{color:var(--ink2);text-decoration:none;font-size:14.5px;padding:8px 12px;border-radius:6px;min-height:40px;display:inline-flex;align-items:center}
+.nav .links a:hover{background:var(--p1);color:var(--ink)}
+.nav .links a.cta{background:var(--acc);color:#fff;margin-left:6px}
+.nav .links a.cta:hover{background:#1087e6}
+/* header */
+header{padding:clamp(44px,7vw,88px) 0 30px}
+.kick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.chip{font:500 13px var(--ui);color:var(--ink2);border:1px solid var(--ln);border-radius:999px;padding:3px 11px}
+.chip.b{color:var(--acc2);border-color:rgba(77,170,252,.4)}
+h1{font:700 clamp(36px,5.4vw,58px)/1.05 var(--disp);letter-spacing:-.03em;margin:0 0 18px;text-wrap:balance}
+.dek{font-size:clamp(18px,1.8vw,20.5px);line-height:1.55;color:var(--ink2);margin:0 0 24px}
+.by{display:flex;align-items:center;gap:12px;font-size:14.5px;color:var(--ink3)}
+.av{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#0078d4,#3fae96);display:grid;place-items:center;font:600 14px var(--ui);color:#fff;flex:none}
+.by b{color:var(--ink);font-weight:500}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:7px;font:600 15px var(--ui);text-decoration:none;border:1px solid var(--ln);background:var(--p1);color:var(--ink)}
+.btn:hover{border-color:var(--ink3);color:var(--ink)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.pri:hover{background:#1087e6;color:#fff}
+/* demo frame */
+.demo{margin:18px auto 0}
+.frame{border:1px solid #33373f;border-radius:12px;overflow:hidden;background:#1f1f1f;box-shadow:0 30px 90px rgba(0,0,0,.5)}
+.fbar{display:flex;align-items:center;gap:12px;height:38px;padding:0 12px;background:#181818;border-bottom:1px solid #2b2b2b;font:400 12.5px var(--mono);color:#9d9d9d}
+.fbar i{width:10px;height:10px;border-radius:50%;background:#3c3c3c;display:inline-block}
+.fbar .u{flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbar a{font:500 12.5px var(--ui);text-decoration:none;white-space:nowrap}
+iframe{display:block;width:100%;height:min(680px,78vh);min-height:460px;border:0;background:#1f1f1f}
+.cap{font-size:14px;color:var(--ink3);margin:12px 0 0;text-align:center}
+.tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:12px}
+.tabs a{font:500 13.5px var(--ui);text-decoration:none;color:var(--ink2);border:1px solid var(--ln);border-radius:999px;padding:5px 12px;min-height:34px;display:inline-flex;align-items:center}
+.tabs a:hover,.tabs a.on{color:#fff;border-color:var(--acc);background:#04395e}
+/* article */
+article{padding:clamp(48px,6vw,80px) 0 20px}
+article h2{font:700 clamp(26px,3vw,32px)/1.15 var(--disp);letter-spacing:-.02em;margin:64px 0 14px;text-wrap:balance}
+article h2:first-child{margin-top:0}
+article p{margin:0 0 18px}
+article ul,article ol{margin:0 0 20px;padding-left:22px}
+article li{margin:6px 0}
+article li::marker{color:var(--ink3)}
+.see{font-size:14.5px;margin:-4px 0 18px}
+.see a{text-decoration:none}
+.see a::after{content:" →"}
+figure{margin:30px 0}
+figcaption{font-size:14px;color:var(--ink3);margin-top:10px}
+.box{background:var(--p1);border:1px solid var(--ln);border-radius:10px;padding:18px}
+.types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bar .a,.bar .b{min-width:0}
+.ty{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;background:var(--p1);border:1px solid var(--ln);border-radius:10px;padding:14px 16px}
+.ty i{width:12px;height:12px;margin-top:7px}
+.ty b{display:block;font-weight:600}
+.ty span{font-size:14.5px;color:var(--ink2);line-height:1.5}
+.ty small{display:block;font:400 12.5px var(--mono);color:var(--ink3);margin-top:6px}
+.sq{border-radius:2px}.ci{border-radius:50%}
+.bar{position:relative;display:flex;gap:2px;height:40px;margin:30px 0 8px}
+.bar .a{width:0;background:rgba(0,120,212,.32);border:1px solid var(--acc);border-radius:5px 0 0 5px}
+.bar .b{flex:1;border:1px dashed var(--ln);border-radius:0 5px 5px 0;background:repeating-linear-gradient(135deg,var(--p2) 0 2px,transparent 2px 8px)}
+.bar .m{position:absolute;left:100%;top:-8px;bottom:-8px;width:2px;background:var(--warn)}
+.bar .m span{position:absolute;bottom:calc(100% + 2px);right:-2px;font:500 12px var(--mono);color:var(--warn);white-space:nowrap}
+.bax{display:flex;justify-content:space-between;gap:12px;font:400 12.5px var(--mono);color:var(--ink3);flex-wrap:wrap}
+.bax b{font-weight:500;color:var(--ink2)}
+.mines{display:grid;gap:8px}
+.mine{display:grid;grid-template-columns:50px minmax(0,1fr);gap:12px;background:var(--p1);border:1px solid var(--ln);border-radius:9px;padding:12px 14px;font-size:15.5px;line-height:1.5}
+.mine .t{font:600 11.5px/22px var(--ui);text-align:center;border-radius:4px;height:22px}
+.mine.rule .t{background:rgba(244,135,113,.15);color:var(--warn)}
+.mine.trap .t{background:rgba(212,164,42,.15);color:var(--gt)}
+.mine small{display:block;font:400 12.5px var(--mono);color:var(--ink3);margin-top:2px}
+.code{border:1px solid var(--ln);border-radius:10px;overflow:hidden;background:#15161a}
+.code .h{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 6px 14px;background:var(--p1);border-bottom:1px solid var(--ln);font:400 12.5px var(--mono);color:var(--ink3)}
+.code button{border:1px solid var(--ln);background:var(--p2);color:var(--ink);border-radius:5px;min-height:32px;padding:0 10px;cursor:pointer;font:500 12.5px var(--ui)}
+pre{margin:0;padding:16px 18px;font:400 13px/1.65 var(--mono);color:#d4d4d4;overflow-x:auto}
+pre .k{color:#9cdcfe}pre .s{color:#ce9178}pre .n{color:#b5cea8}pre .c{color:#6a9955}
+.steps{counter-reset:s;list-style:none;padding:0!important}
+.steps li{counter-increment:s;position:relative;padding-left:44px;margin:14px 0}
+.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:28px;height:28px;border-radius:50%;background:#04395e;color:#fff;font:600 13px/28px var(--mono);text-align:center}
+blockquote{margin:26px 0;padding:4px 0 4px 18px;border-left:3px solid var(--acc);color:var(--ink);font-size:19px;line-height:1.55}
+.end{border-top:1px solid var(--ln2);margin-top:56px;padding:40px 0 10px}
+.end h2{margin-top:0}
+footer{border-top:1px solid var(--ln2);margin-top:60px;padding:24px 0 36px;font-size:14px;color:var(--ink3)}
+footer .wide{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center}
+footer a{color:var(--ink2)}
+[hidden]{display:none!important}
+.mcard{display:none}
+@media(max-width:700px){.frame,.tabs{display:none}.cap{display:none}.mcard{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--p1);border:1px solid var(--ln);border-radius:12px;padding:16px;text-decoration:none;color:var(--ink2);font-size:14.5px;line-height:1.45}.mcard b{display:block;color:var(--ink);font-size:16px;margin-bottom:2px}.mcard em{font-style:normal;color:var(--acc2);font-size:20px}}
+@media(max-width:640px){.types{grid-template-columns:minmax(0,1fr)}.nav .links a:not(.cta){display:none}iframe{height:72vh}.fbar .u{display:none}}
+</style>
+</head>
+<body>
+<nav class="nav" aria-label="Main"><div class="wide">
+  <a class="brand" href="#top"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0f0f0f" stroke="#3c3c3c"/><g fill="none" stroke="#6e7681" stroke-width="1.6" stroke-linecap="round"><path d="M8 16C14 16 13 7 20 7"/><path d="M8 16C14 16 14 13 20 13"/><path d="M8 16C14 16 14 19 20 19"/><path d="M8 16C14 16 13 25 20 25"/></g><circle cx="8" cy="16" r="3.4" fill="#e6e6e6"/><rect x="19" y="4.2" width="5.6" height="5.6" rx="1.2" fill="#3794ff"/><circle cx="22" cy="13" r="2.9" fill="#3fae96"/><circle cx="22" cy="19" r="2.9" fill="#c99a1c"/><circle cx="22" cy="25" r="2.9" fill="#b180d7"/></svg>skills-view</a>
+  <div class="links"><a href="#why">Why</a><a href="#kinds">Kinds</a><a href="#traces">Traces</a><a href="#run">Run it</a><a class="src" href="#" hidden>Source</a><a class="cta" href="demo.html">Open the demo</a></div>
+</div></nav>
+
+<header id="top"><div class="col">
+  <div class="kick"><span class="chip b">Open source</span><span class="chip">Claude Code</span><span class="chip">Side project</span></div>
+  <h1>skills-view: seeing what my agents actually know</h1>
+  <p class="dek">My Claude Code setup grew to over a hundred skills, and I had no idea which ones the agent used, what they cost in context, or which traps it walked into. So I built a map of the whole thing.</p>
+  <div class="by"><span class="av" aria-hidden="true">N</span><span><b>Nils</b> · <a href="https://ilmal.se">ilmal.se</a> · December 2026 · 6 min read</span></div>
+  <div class="btns"><a class="btn pri" href="demo.html">Open the live demo</a><a class="btn src" href="#" hidden>View the source</a><a class="btn" href="#why">Read the write-up</a></div>
+</div></header>
+
+<section class="wide demo" aria-label="Live demo">
+  <div class="frame">
+    <div class="fbar"><i></i><i></i><i></i><span class="u">skills-view.ilmal.se/demo</span><a href="demo.html" id="full">Open full screen ↗</a></div>
+     <iframe id="demo" data-src="demo.html#map" title="skills-view live demo" loading="lazy"></iframe>
+  </div>
+  <a class="mcard" href="demo.html"><svg viewBox="0 0 32 32" width="40" height="40" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0f0f0f" stroke="#3c3c3c"/><g fill="none" stroke="#6e7681" stroke-width="1.6" stroke-linecap="round"><path d="M8 16C14 16 13 7 20 7"/><path d="M8 16C14 16 14 13 20 13"/><path d="M8 16C14 16 14 19 20 19"/><path d="M8 16C14 16 13 25 20 25"/></g><circle cx="8" cy="16" r="3.4" fill="#e6e6e6"/><rect x="19" y="4.2" width="5.6" height="5.6" rx="1.2" fill="#3794ff"/><circle cx="22" cy="13" r="2.9" fill="#3fae96"/><circle cx="22" cy="19" r="2.9" fill="#c99a1c"/><circle cx="22" cy="25" r="2.9" fill="#b180d7"/></svg><span><b>Open the live demo</b>The real app on an imaginary library. Pinch the map, tap a node, replay a trace.</span><em>→</em></a>
+  <p class="cap">This is the real app, running on an imaginary shop's skills library. Drag the map, click a node, replay a trace.</p>
+  <div class="tabs" role="group" aria-label="Jump to a view in the demo"><a href="demo.html#map" data-v="map" class="on">Map</a><a href="demo.html#traces" data-v="traces">Traces</a><a href="demo.html#context" data-v="context">Context</a><a href="demo.html#inventory" data-v="inventory">Inventory</a></div>
+</section>
+
+<article><div class="col">
+  <h2 id="why">Why I built it</h2>
+  <p>I run Claude Code against a few repos every day, and over a year I kept writing things down for it: how our servers are laid out, what a known bug looks like in the database, which lint rules will fail a build, what never to touch in production. Each note became a "skill" in <code>~/.claude/skills</code>.</p>
+  <p>After a while I couldn't answer simple questions about that folder. Which of these does the agent actually open? How much of every session goes to just listing them? When it fixes a ticket, does it find the right note, or does it wander? I was writing knowledge for a reader I couldn't watch.</p>
+  <p>skills-view is my answer: a static page that reads a snapshot of the folder and shows it as something you can explore, plus a log of how agents really moved through it.</p>
+
+  <h2 id="kinds">Most of my "skills" aren't skills</h2>
+  <p>The first thing the map made obvious: only a handful of entries are tasks I ask Claude to run, like a PR review or an incident write-up. Everything else is knowledge. It is there so the agent knows how a system works, how I like a kind of work done, or which trap not to step in. Treating both the same was confusing for me and, I suspect, for the model.</p>
+  <figure>
+    <div class="types" id="kinds-grid"></div>
+    <figcaption>Each entry declares its kind in its <code>SKILL.md</code> frontmatter. Skills are squares on the map, knowledge is circles. Counts and examples come from the demo library.</figcaption>
+  </figure>
+  <p>The view never guesses. An entry without a <code>kind:</code> field shows up as unclassified, which turned out to be a useful to-do list.</p>
+  <p class="see"><a href="demo.html#map" data-v="map">See the map in the demo</a></p>
+
+  <h2 id="context">The context bill nobody shows you</h2>
+  <p>Claude Code loads the name and description of every always-on skill into every session, before you have typed anything. That listing has a budget of about 1% of the context window. Go over it and the descriptions of the least-used skills are silently dropped.</p>
+  <figure class="box">
+    <div class="bar" id="ctxbar" aria-label="Always-on listing cost against the 2,000 token budget"><div class="a"></div><div class="b"></div><div class="m"><span>budget 2,000</span></div></div>
+    <div class="bax"><span id="ctxl"></span><span id="ctxr"></span></div>
+    <figcaption>The demo library fits comfortably. Mine did not: it was several times over, and I only found out by drawing this bar.</figcaption>
+  </figure>
+  <p>Not everything has to be always-on. Entries in the library tier cost nothing until a step reads them, so reference material can live there. The Context view ranks every always-on description by cost, marks the ones that would be dropped first, and flags long descriptions and bodies past the 500-line rule.</p>
+  <p class="see"><a href="demo.html#context" data-v="context">See the context view in the demo</a></p>
+
+  <h2 id="traces">Watching the agent walk the tree</h2>
+  <p>The part I was most curious about. Every Claude Code session leaves a transcript, so I rebuild each one into a trace: every Skill tool call and every read of a file in the skills folder, in order, subagents included. Nothing is guessed. If the transcript doesn't prove it, it isn't in the trace.</p>
+  <figure class="code">
+    <div class="h"><span>trace.json</span><button type="button" id="copy">Copy</button></div>
+<pre id="schema"><span class="c">// one session rebuilt from its transcript, dt = seconds since start</span>
+{ <span class="k">"id"</span>: <span class="s">"b71d04aa"</span>, <span class="k">"host"</span>: <span class="s">"laptop"</span>, <span class="k">"task"</span>: <span class="s">"review this release before I ship it"</span>,
+  <span class="k">"events"</span>: [
+    { <span class="k">"dt"</span>: <span class="n">5</span>,  <span class="k">"type"</span>: <span class="s">"invoke"</span>, <span class="k">"node"</span>: <span class="s">"release-review"</span> },
+    { <span class="k">"dt"</span>: <span class="n">12</span>, <span class="k">"type"</span>: <span class="s">"read"</span>,   <span class="k">"node"</span>: <span class="s">"release-review"</span>,    <span class="k">"file"</span>: <span class="s">"SKILL.md"</span> },
+    { <span class="k">"dt"</span>: <span class="n">31</span>, <span class="k">"type"</span>: <span class="s">"ref"</span>,    <span class="k">"node"</span>: <span class="s">"release-review"</span>,    <span class="k">"file"</span>: <span class="s">"checklist.md"</span> },
+    { <span class="k">"dt"</span>: <span class="n">58</span>, <span class="k">"type"</span>: <span class="s">"read"</span>,   <span class="k">"node"</span>: <span class="s">"migration-gotchas"</span>, <span class="k">"file"</span>: <span class="s">"SKILL.md"</span> }
+  ] }</pre>
+  </figure>
+  <p>skills-view replays each session on the tree, step by step, next to the real size of the context at every model call, measured at the gateway. You can watch the context grow as each skill is read, and see which reads were worth it. Across sessions it adds up the patterns: where agents land first, what they read most, and which knowledge nobody ever reaches.</p>
+  <p class="see"><a href="demo.html#traces" data-v="traces">Replay the demo sessions</a></p>
+
+  <h2 id="learned">What it changed for me</h2>
+  <ul>
+    <li>I write shorter descriptions. The description is paid for in every session; the body only when it is used.</li>
+    <li>Depth goes into <code>references/</code> files that a step loads when it needs them, not into one long body.</li>
+    <li>Every entry says what kind it is, and reference material moves to the library tier.</li>
+    <li>When a trace shows the agent reading the wrong runbook first, I look at the description that pulled it there.</li>
+  </ul>
+  <blockquote>The folder is a knowledge base for a reader I can't see. skills-view is how I watch that reader.</blockquote>
+
+  <div class="end" id="run">
+    <h2>Run it on your own folder</h2>
+    <ol class="steps">
+      <li><span><b>Point it at your folder.</b> A small server reads <code>~/.claude/skills</code>: every <code>SKILL.md</code>, its references, links and listing cost, and serves them to the page.</span></li>
+      <li><span><b>Tag each entry</b> with a <code>kind:</code> in its frontmatter: skill, runbook, gotcha, guide, map or reference.</span></li>
+      <li><span><b>Add transcripts</b> and the traces fill in. A showcase filter (press <code>B</code>) hides private entries when you want to show it to someone.</span></li>
+    </ol>
+    <p class="src-note">The code is open source. <span class="src-on" hidden>Find it at <a class="src" href="#">the repository</a>.</span><span class="src-off">The repository link will be here once it is public.</span></p>
+    <div class="btns"><a class="btn pri" href="demo.html">Open the live demo</a><a class="btn src" href="#" hidden>View the source</a></div>
+  </div>
+</div></article>
+
+<footer><div class="wide"><a class="brand" href="#top" style="font-size:14px">skills-view</a><span>by Nils · <a href="https://ilmal.se">ilmal.se</a> · <a href="https://github.com/ilmal">github.com/ilmal</a></span><span>The demo uses an imaginary library; nothing in it is real data.</span></div></footer>
+
+<script src="demo-data.js"></script>
+<script>
+{
+  /* Figures below are computed from the same demo data the demo runs on. */
+  const SNAP = window.__SNAP || {}, SK = ((SNAP['/api/skills'] || {}).skills || []), CX = SNAP['/api/context'] || {};
+  const K = [['skill', 'Skills', 'A task you ask for. Claude runs the procedure.', 'var(--sk)', 'sq'], ['runbook', 'Runbooks', 'Step-by-step diagnosis for a known kind of ticket.', 'var(--rb)', 'ci'], ['gotcha', 'Gotchas', 'Project traps to know before touching code or data.', 'var(--gt)', 'ci'], ['guide', 'Guides', 'Cross-project practice: how to do a kind of work well.', '#d7ba7d', 'ci'], ['map', 'System maps', 'How a system, machine or repo is wired.', 'var(--mp)', 'ci'], ['reference', 'References', 'A domain knowledge base: pricing, APIs, services.', '#4fc1ff', 'ci']];
+  const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  document.getElementById('kinds-grid').innerHTML = K.map(([k, l, d, c, sh]) => { const xs = SK.filter((s) => s.kind === k); return `<div class="ty"><i class="${sh}" style="background:${c}"></i><div><b>${l} <span style="color:var(--ink3);font-weight:400">${xs.length}</span></b><span>${d}</span><small>${xs.slice(0, 2).map((s) => esc(s.name)).join(' · ')}</small></div></div>`; }).join('');
+  const T = CX.total_tokens_est || 0, B = CX.budget_tokens || 2000, M = Math.max(T, B);
+  document.querySelector('#ctxbar .a').style.width = (100 * T / M) + '%';
+  document.querySelector('#ctxbar .m').style.left = (100 * B / M) + '%';
+  document.getElementById('ctxl').innerHTML = `<b>${T.toLocaleString('en-US')}</b> tok from ${CX.count || 0} always-on descriptions`;
+  document.getElementById('ctxr').innerHTML = `<b>${(T / B).toFixed(1)}×</b> the budget`;
+  /* Set the public repository URL here once it exists; every source link and button appears automatically. */
+  const REPO = 'https://github.com/ilmal/skills-view';
+  if (REPO) {
+    document.querySelectorAll('a.src').forEach((a) => { a.href = REPO; a.hidden = false; });
+    document.querySelector('.src-on').hidden = false;
+    document.querySelector('.src-off').hidden = true;
+  }
+  const frame = document.getElementById('demo'), full = document.getElementById('full');
+  if (innerWidth > 700) frame.src = frame.dataset.src;
+  else addEventListener('resize', () => { if (innerWidth > 700 && !frame.getAttribute('src')) frame.src = frame.dataset.src; });
+  const tabs = [...document.querySelectorAll('.tabs a')];
+  const show = (v) => { frame.src = 'demo.html#' + v; full.href = 'demo.html#' + v; tabs.forEach((t) => t.classList.toggle('on', t.dataset.v === v)); };
+  tabs.forEach((t) => t.addEventListener('click', (e) => { e.preventDefault(); show(t.dataset.v); }));
+  document.querySelectorAll('.see a[data-v]').forEach((a) => a.addEventListener('click', (e) => {
+    if (innerWidth < 760) return;
+    e.preventDefault(); show(a.dataset.v); document.querySelector('.demo').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }));
+  const c = document.getElementById('copy');
+  c.addEventListener('click', async () => { try { await navigator.clipboard.writeText(document.getElementById('schema').textContent); c.textContent = 'Copied'; } catch (e) { c.textContent = 'Select and copy'; } });
+}
+</script>
+</body>
+</html>
