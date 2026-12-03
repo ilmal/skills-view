@@ -1,0 +1,79 @@
+/* Tailwind input. Markup lives in the Rust templates (server/src/view), which
+   Tailwind scans; this file holds only the design tokens and the few rules a
+   utility class cannot express (SVG text, map hover/dim states, scrollbars). */
+@import "tailwindcss" source(none);
+@source "../../server/src";
+@source "./client";
+
+@theme {
+  --color-bg: #1f1f1f;
+  --color-p1: #181818;
+  --color-p2: #2a2d2e;
+  --color-p3: #313131;
+  --color-ln: #2b2b2b;
+  --color-ln2: #262626;
+  --color-ink: #cccccc;
+  --color-ink2: #a6a6a6;
+  --color-ink3: #8b8b8b;
+  --color-acc: #0078d4;
+  --color-accs: #04395e;
+  --color-acc2: #4daafc;
+  --color-warn: #f48771;
+  --color-k-skill: #3794ff;
+  --color-k-runbook: #3fae96;
+  --color-k-gotcha: #c99a1c;
+  --color-k-guide: #d7ba7d;
+  --color-k-map: #b180d7;
+  --color-k-reference: #4fc1ff;
+  --color-k-unset: #6e7681;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Ubuntu, "Droid Sans", sans-serif;
+  --font-mono: "JetBrains Mono", Menlo, Consolas, "Courier New", monospace;
+  /* landing page (a darker, warmer ground than the workspace) */
+  --color-l-bg: #111214;
+  --color-l-p1: #17191d;
+  --color-l-p2: #1e2026;
+  --color-l-ln: #2a2d34;
+  --color-l-ln2: #212329;
+  --color-l-ink: #e6e8eb;
+  --color-l-ink2: #aab1bb;
+  --color-l-ink3: #80878f;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Inter Tight", "Inter", system-ui, sans-serif;
+}
+
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jbm-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jbm-500.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jbm-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+@layer base {
+  :root { color-scheme: dark; }
+  *, *::before, *::after { min-width: 0; }
+  :focus-visible { outline: 2px solid var(--color-acc); outline-offset: 1px; border-radius: 4px; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--color-p3); border-radius: 6px; border: 2px solid var(--color-p1); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+}
+
+@layer components {
+  /* map */
+  svg.map text { font: 400 13px var(--font-mono); fill: var(--color-ink2); paint-order: stroke; stroke: var(--color-bg); stroke-width: 4px; stroke-linejoin: round; }
+  svg.map .sm { font-size: 11.5px; fill: var(--color-ink3); }
+  svg.map text.ar { font: 600 14px var(--font-ui); fill: var(--color-ink); }
+  svg.map text.plus { font: 700 13px var(--font-ui); fill: var(--color-bg); stroke: none; }
+  svg.map .nd, svg.map .gn { cursor: pointer; }
+  svg.map .nd:hover text { fill: #fff; }
+  svg.map .nd:focus, svg.map .gn:focus { outline: none; }
+  svg.map .nd:focus-visible > :not(text) { stroke: var(--color-acc); stroke-width: 3; }
+  svg.map .gn:focus-visible circle { stroke: var(--color-acc); stroke-width: 3; }
+  svg.map .dimmed { opacity: .14; }
+  svg.map.hovering [data-k]:not(.nb) { opacity: .1; transition: opacity .12s; }
+  svg.map.hovering .nb { opacity: 1; }
+  svg.map.far .fl text { display: none; }
+  svg.map.grabbing { cursor: grabbing; }
+  /* trace tree and charts */
+  svg.tree text { font: 400 12.5px var(--font-mono); fill: var(--color-ink2); }
+  svg.tree text.sm, svg.chart text.sm { font: 400 11px var(--font-mono); fill: var(--color-ink3); }
+  svg.tree text.ar { font: 600 12.5px var(--font-ui); fill: var(--color-ink); }
+  svg text.badge { font: 600 10px var(--font-ui); fill: #fff; }
+  svg.tree .nd { cursor: pointer; }
+}

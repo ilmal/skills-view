@@ -13,8 +13,8 @@ through it.
 
 | Part | What it does |
 |---|---|
-| [`dashboard/`](dashboard) | A workspace over your skills folder. **Map**: every entry and reference file as a tree, with cross-links. **Traces**: real sessions rebuilt from Claude Code transcripts, replayable step by step. **Context**: what the always-on listing costs against its budget. **Inventory**: a sortable table with lint checks. |
-| [`doctor/`](doctor) | `skills-doctor.py`, a linter for a skills repo (frontmatter, kinds, size rules, secret-shaped strings, stale dates) and the generator for `library/INDEX.md`. |
+| [`server/`](server) | The workspace over your skills folder, a Rust server that renders every page. **Map**: every entry and reference file as a tree, with cross-links. **Traces**: real sessions rebuilt from Claude Code transcripts, replayable step by step. **Context**: what the always-on listing costs against its budget. **Inventory**: a sortable table with lint checks. |
+| [`server/src/bin/doctor.rs`](server/src/bin/doctor.rs) | skills-doctor, a linter for a skills repo (frontmatter, kinds, size rules, secret-shaped strings, stale dates) and the generator for `library/INDEX.md`. |
 | [`hooks/`](hooks) | A `PreToolUse` hook that logs every skill use, and a shipper that gathers logs from several machines. |
 | [`spec/`](spec/SKILL-SPEC.md) | The structure: two tiers, the frontmatter, and six kinds of entry. |
 | [`templates/MAIN.md`](templates/MAIN.md) | A contract that tells every session how to use the skills. |
@@ -60,39 +60,46 @@ The full rules are in [`spec/SKILL-SPEC.md`](spec/SKILL-SPEC.md).
 
 ## Quick start
 
-Try it on the bundled examples:
+Needs Rust 1.100 or newer and Node 22 (Node only builds the CSS and the small
+browser script). Try it on the bundled examples:
 
 ```bash
 git clone https://github.com/ilmal/skills-view && cd skills-view
-python3 doctor/skills-doctor.py --repo examples/skills check
-
-cd dashboard && pip install -r requirements.txt
-SKILLS_REPO=../examples/skills uvicorn app:app --port 8080
-# open http://localhost:8080 and press B to turn baby mode off
+npm ci && npm run build                     # web/dist: CSS, script, fonts
+cd server
+cargo run --release --bin skills-doctor -- --repo ../examples/skills check
+SKILLS_REPO=../examples/skills WEB_DIR=../web/dist BIND=127.0.0.1:8080 \
+  cargo run --release --bin skills-view-server
+# open http://127.0.0.1:8080
 ```
 
 Then on your own folder:
 
 ```bash
 # 1. lint, and generate library/INDEX.md
-python3 doctor/skills-doctor.py --repo ~/.claude/skills check
-python3 doctor/skills-doctor.py --repo ~/.claude/skills index
+skills-doctor --repo ~/.claude/skills check
+skills-doctor --repo ~/.claude/skills index
 
 # 2. log skill usage on each machine (needs jq)
 bash hooks/install-usage-hook.sh
 bash hooks/install-usage-cron.sh <ssh-host>   # optional: gather logs on one host
 
-# 3. run the dashboard
-cd dashboard
-SKILLS_REPO=~/.claude/skills \
-SKILLS_DATA=~/skills-view-data \
-CC_PROJECTS=~/.claude/projects \
-uvicorn app:app --port 8080
+# 3. run the workspace
+SKILLS_REPO=~/.claude/skills SKILLS_DATA=~/skills-view-data \
+CC_PROJECTS=~/.claude/projects WEB_DIR=web/dist skills-view-server
 ```
 
-The dashboard has no login. Run it on localhost or a private network.
+Or with Docker. One Dockerfile builds two images:
 
-### Dashboard settings
+```bash
+docker build --target server -t skills-view-server .   # the workspace; mount your folders
+docker build --target demo   -t skills-view-demo   .   # landing page + demo, reads no host data
+```
+
+Mounts for the server image are in [`deploy/k8s-example.yaml`](deploy/k8s-example.yaml).
+The workspace has no login. Run it on localhost or a private network.
+
+### Settings
 
 | Variable | Purpose |
 |---|---|
@@ -100,12 +107,13 @@ The dashboard has no login. Run it on localhost or a private network.
 | `SKILLS_DATA` | Holds `usage.log` (from the hooks) and `showcase.json` (the baby-mode list). |
 | `CC_PROJECTS` | A Claude Code `~/.claude/projects` folder; traces are rebuilt from it. |
 | `CCR_LOG_DIR` | Optional: a [claude-code-router](https://github.com/musistudio/claude-code-router) data dir, for real context size per model call. |
-| `HOST_NAMES` | Optional: a JSON file mapping client IPs to machine names. |
 | `TRACE_HOST` | Label for the machine the transcripts come from (default: hostname). |
+| `WEB_DIR` | The built assets (default `web/dist`). |
+| `BIND` | Listen address (default `0.0.0.0:8080`). |
 
 **Baby mode** (press `B`) shows only the skills listed in `showcase.json` and
-hides session prompts, so you can show the dashboard to someone. It is a
-display filter, not access control.
+hides session prompts, so you can show the workspace to someone. It is a
+display filter, not access control, and it is kept in a cookie.
 
 ## Keeping your skills private
 
@@ -120,15 +128,51 @@ This repo holds only the tooling. A setup that works well:
 ## Repository layout
 
 ```
-dashboard/   FastAPI app + static UI (Dockerfile, example k8s manifest)
-doctor/      skills-doctor.py
-hooks/       usage hook, installers, shipper
-spec/        SKILL-SPEC.md
-templates/   MAIN.md
-examples/    six example skills
-site/        the landing page and static demo (runs dashboard/static on demo data)
-docs/        screenshots
+server/src/            the Rust crate
+  types.rs api.rs      branded primitives and every API shape
+  repo.rs catalog.rs   reading the skills folder and the usage log
+  transcripts.rs       rebuilding sessions from Claude Code transcripts
+  gateway.rs           context size per call from the router's log
+  doctor.rs            lint rules (bin/doctor.rs is the CLI)
+  view/                the server-rendered workspace and landing page
+  bin/server.rs        the private workspace + JSON API on live data
+  bin/demo.rs          the public site: landing + demo on embedded data
+web/src/app.css        Tailwind theme tokens
+web/src/client/        the browser script (strict TypeScript)
+web/demo/              the demo snapshot, compiled into the demo binary
+hooks/                 usage hook, installers, shipper (shell)
+spec/  templates/  examples/  deploy/  docs/
 ```
+
+## How it is built
+
+The server does the work. Rust reads the files, computes the map layout,
+highlights, treemaps, growth charts and trace replays, and renders HTML with
+[maud](https://maud.lambda.xyz), which escapes all data. All state lives in
+the URL, so every view, selection and trace step is a link. The browser
+script (13 KB) only pans and zooms the map, shows tooltips, plays traces and
+swaps page regions after a click so navigation feels instant. With it
+disabled, every link still works.
+
+- **Branded types end to end.** Skill names, paths, session ids, token
+  counts and timestamps are distinct newtypes (`SkillName`, `RelPath`,
+  `TokenCount`, …) with private fields. A value gets its brand only by being
+  parsed at a boundary: a file, the environment, a URL, a JSON body.
+- **Strict lints.** `unsafe` is forbidden; clippy runs pedantic with
+  warnings as errors, and denies `unwrap`, `expect`, `panic`, slice indexing
+  and `as` casts. The TypeScript runs with every strict flag
+  (`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, …) and
+  `strictTypeChecked` ESLint with no type assertions and no `innerHTML`.
+- **No hand-written CSS.** Templates use Tailwind utilities; `app.css` holds
+  only the theme tokens and a few SVG rules.
+- **The public site cannot read your data.** The demo binary has no code
+  path to the environment's skills folder, transcripts or logs; its only
+  data is the snapshot compiled into it.
+- **The hooks stay shell scripts.** The usage hook runs before every Read
+  call, so it has to start in milliseconds.
+
+`cargo fmt --check && cargo clippy --all-targets && cargo test` in `server/`,
+and `npm run verify` at the root, are what CI runs.
 
 ## License
 

@@ -1,0 +1,11 @@
+**/node_modules
+server/target
+web/dist
+web/.test
+.git
+.svelte-kit
+build
+dashboard
+doctor
+site
+docs

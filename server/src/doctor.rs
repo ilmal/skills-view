@@ -46,7 +46,8 @@ pub const HARD_CAP_DESCRIPTION: u64 = 1536;
 pub const MAX_BODY_LINES: u64 = 500;
 /// Bodies longer than this should have numbered steps.
 pub const STEPS_AFTER_LINES: u64 = 100;
-const DEAD_DAYS_NOTE: &str = "~90 days of zero uses = prune candidate (nudge only, never auto-remove)";
+const DEAD_DAYS_NOTE: &str =
+    "~90 days of zero uses = prune candidate (nudge only, never auto-remove)";
 const SCANNED: [&str; 7] = ["md", "sh", "py", "json", "yaml", "yml", "txt"];
 
 fn re(p: &str) -> Option<Regex> {
@@ -66,54 +67,98 @@ static SECRETS: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
     .filter_map(|(p, l)| Some((re(p)?, l)))
     .collect()
 });
-static READ_FIRST: LazyLock<Option<Regex>> = LazyLock::new(|| re(r"(?i)⚠|CRITICAL|HARD GATE|PROD|READ FIRST|READ BEFORE"));
-static NUMBERED_STEP: LazyLock<Option<Regex>> = LazyLock::new(|| re(r"(?m)^\s*(?:\d+\.|[-*]\s\*\*)"));
+static READ_FIRST: LazyLock<Option<Regex>> =
+    LazyLock::new(|| re(r"(?i)⚠|CRITICAL|HARD GATE|PROD|READ FIRST|READ BEFORE"));
+static NUMBERED_STEP: LazyLock<Option<Regex>> =
+    LazyLock::new(|| re(r"(?m)^\s*(?:\d+\.|[-*]\s\*\*)"));
 
 fn hit(r: &LazyLock<Option<Regex>>, s: &str) -> bool {
     r.as_ref().is_some_and(|r| r.is_match(s))
 }
 
 fn rel(base: &Path, p: &Path) -> String {
-    p.strip_prefix(base).unwrap_or(p).to_string_lossy().into_owned()
+    p.strip_prefix(base)
+        .unwrap_or(p)
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// Every rule, for one skill.
 #[must_use]
-pub fn check_skill(s: &LoadedSkill, repo_dir: &Path, today: OffsetDateTime, exempt: &HashSet<String>) -> Vec<Finding> {
+#[allow(clippy::too_many_lines)] // one flat list of independent rules
+pub fn check_skill(
+    s: &LoadedSkill,
+    repo_dir: &Path,
+    today: OffsetDateTime,
+    exempt: &HashSet<String>,
+) -> Vec<Finding> {
     let mut out = Vec::new();
-    let mut add = |level, message: String| out.push(Finding { level, skill: s.at.name.clone(), message });
+    let mut add = |level, message: String| {
+        out.push(Finding {
+            level,
+            skill: s.at.name.clone(),
+            message,
+        });
+    };
     let f = &s.file;
     let desc = &s.fm.description;
 
     if f.text("name").is_none_or(str::is_empty) || desc.is_empty() {
-        add(Level::Error, "missing/invalid frontmatter (name/description)".to_owned());
+        add(
+            Level::Error,
+            "missing/invalid frontmatter (name/description)".to_owned(),
+        );
     }
     let meta = match f.raw.get("metadata") {
         Some(Value::Map(m)) => Some(m),
         _ => None,
     };
-    if meta.and_then(|m| m.get("kind")).and_then(|k| Kind::declared(k)).is_none() {
+    if meta
+        .and_then(|m| m.get("kind"))
+        .and_then(|k| Kind::declared(k))
+        .is_none()
+    {
         let mut kinds: Vec<&str> = Kind::DECLARABLE.iter().map(|k| k.as_str()).collect();
         kinds.sort_unstable();
-        add(Level::Warn, format!("metadata.kind missing or not one of {}", kinds.join("|")));
+        add(
+            Level::Warn,
+            format!("metadata.kind missing or not one of {}", kinds.join("|")),
+        );
     }
-    if meta.and_then(|m| m.get("status")).is_some_and(|s| s != "active" && s != "stale") {
-        add(Level::Warn, "metadata.status must be active or stale".to_owned());
+    if meta
+        .and_then(|m| m.get("status"))
+        .is_some_and(|s| s != "active" && s != "stale")
+    {
+        add(
+            Level::Warn,
+            "metadata.status must be active or stale".to_owned(),
+        );
     }
     let chars = CharCount::of(desc).get();
     if chars > MAX_DESCRIPTION {
-        add(Level::Warn, format!("description {chars} chars (>{MAX_DESCRIPTION}, hard cap {HARD_CAP_DESCRIPTION})"));
+        add(
+            Level::Warn,
+            format!(
+                "description {chars} chars (>{MAX_DESCRIPTION}, hard cap {HARD_CAP_DESCRIPTION})"
+            ),
+        );
     }
     let lines = LineCount::of(&f.body).get();
     if lines > MAX_BODY_LINES {
-        add(Level::Warn, format!("SKILL.md body {lines} lines (>{MAX_BODY_LINES})"));
+        add(
+            Level::Warn,
+            format!("SKILL.md body {lines} lines (>{MAX_BODY_LINES})"),
+        );
     }
     if lines > STEPS_AFTER_LINES && !hit(&NUMBERED_STEP, &f.body) {
         add(Level::Warn, "long body but no numbered steps".to_owned());
     }
 
     match (f.text("updated"), f.text("created")) {
-        (None, None) => add(Level::Warn, "no created:/updated: dates in frontmatter".to_owned()),
+        (None, None) => add(
+            Level::Warn,
+            "no created:/updated: dates in frontmatter".to_owned(),
+        ),
         (Some(updated), _) => {
             let day: String = updated.chars().take(10).collect();
             match IsoDate::parse(day).ok().and_then(|d| d.midnight()) {
@@ -130,7 +175,10 @@ pub fn check_skill(s: &LoadedSkill, repo_dir: &Path, today: OffsetDateTime, exem
     }
 
     if s.at.dir.join("references").exists() && !hit(&READ_FIRST, &f.body) {
-        add(Level::Warn, "has references/ but no landmine marker in body".to_owned());
+        add(
+            Level::Warn,
+            "has references/ but no landmine marker in body".to_owned(),
+        );
     }
 
     let mut files = repo::walk_files(&s.at.dir);
@@ -144,7 +192,10 @@ pub fn check_skill(s: &LoadedSkill, repo_dir: &Path, today: OffsetDateTime, exem
         for (pattern, label) in SECRETS.iter() {
             if let Some(m) = pattern.find(&text) {
                 let head: String = m.as_str().chars().take(10).collect();
-                add(Level::Error, format!("{label} in {}: {head}…", rel(&s.at.dir, &p)));
+                add(
+                    Level::Error,
+                    format!("{label} in {}: {head}…", rel(&s.at.dir, &p)),
+                );
             }
         }
     }
@@ -152,16 +203,26 @@ pub fn check_skill(s: &LoadedSkill, repo_dir: &Path, today: OffsetDateTime, exem
 }
 
 fn papercut_counts(repo_dir: &Path) -> Vec<(String, u64)> {
-    let Ok(text) = fs::read_to_string(repo_dir.join("papercuts.md")) else { return Vec::new() };
+    let Ok(text) = fs::read_to_string(repo_dir.join("papercuts.md")) else {
+        return Vec::new();
+    };
     let mut order: Vec<(String, u64)> = Vec::new();
     let mut cur: Option<usize> = None;
     for line in text.split('\n') {
-        if let Some(h) = line.strip_prefix("##").filter(|h| h.starts_with([' ', '\t']) && !h.trim().is_empty()) {
+        if let Some(h) = line
+            .strip_prefix("##")
+            .filter(|h| h.starts_with([' ', '\t']) && !h.trim().is_empty())
+        {
             let name = h.trim().to_owned();
-            cur = Some(order.iter().position(|(n, _)| *n == name).unwrap_or_else(|| {
-                order.push((name, 0));
-                order.len().saturating_sub(1)
-            }));
+            cur = Some(
+                order
+                    .iter()
+                    .position(|(n, _)| *n == name)
+                    .unwrap_or_else(|| {
+                        order.push((name, 0));
+                        order.len().saturating_sub(1)
+                    }),
+            );
         } else if line.starts_with("- [ ]")
             && let Some(e) = cur.and_then(|i| order.get_mut(i))
         {
@@ -186,9 +247,15 @@ fn exempts(repo_dir: &Path) -> HashSet<String> {
 pub fn check(repo_dir: &Path, used: &HashSet<String>, today: OffsetDateTime) -> (String, bool) {
     let all = repo::load_all(repo_dir);
     let always_on: Vec<&LoadedSkill> = all.iter().filter(|s| s.at.tier == Tier::AlwaysOn).collect();
-    let desc_chars: u64 = always_on.iter().map(|s| CharCount::of(&s.fm.description).get()).sum();
+    let desc_chars: u64 = always_on
+        .iter()
+        .map(|s| CharCount::of(&s.fm.description).get())
+        .sum();
     let ex = exempts(repo_dir);
-    let findings: Vec<Finding> = all.iter().flat_map(|s| check_skill(s, repo_dir, today, &ex)).collect();
+    let findings: Vec<Finding> = all
+        .iter()
+        .flat_map(|s| check_skill(s, repo_dir, today, &ex))
+        .collect();
     let errors = findings.iter().filter(|f| f.level == Level::Error).count();
     let date = IsoDateLike(today);
 
@@ -201,22 +268,41 @@ pub fn check(repo_dir: &Path, used: &HashSet<String>, today: OffsetDateTime) -> 
         TokenCount::from_chars(desc_chars),
         TokenCount::LISTING_BUDGET
     );
-    let _ = writeln!(o, "Library tier: {} skills under library/", all.len() - always_on.len());
+    let _ = writeln!(
+        o,
+        "Library tier: {} skills under library/",
+        all.len() - always_on.len()
+    );
     // Same order as the walk: always-on first, then library by domain.
     for f in &findings {
-        let level = if f.level == Level::Error { "ERROR" } else { "WARN" };
+        let level = if f.level == Level::Error {
+            "ERROR"
+        } else {
+            "WARN"
+        };
         let _ = writeln!(o, "[{level}] {}: {}", f.skill, f.message);
     }
     if used.is_empty() {
-        let _ = writeln!(o, "Usage: no data yet (install hooks/; the dead-skill list needs a few weeks of logs)");
+        let _ = writeln!(
+            o,
+            "Usage: no data yet (install hooks/; the dead-skill list needs a few weeks of logs)"
+        );
     } else {
-        let mut dead: Vec<&str> =
-            all.iter().map(|s| s.at.name.as_str()).filter(|n| !used.contains(*n)).collect();
+        let mut dead: Vec<&str> = all
+            .iter()
+            .map(|s| s.at.name.as_str())
+            .filter(|n| !used.contains(*n))
+            .collect();
         if !dead.is_empty() {
             dead.sort_unstable();
             let more = if dead.len() > 15 { " …" } else { "" };
             let head: Vec<&str> = dead.iter().take(15).copied().collect();
-            let _ = writeln!(o, "Dead-skill candidates (0 logged uses): {} → {}{more}", dead.len(), head.join(", "));
+            let _ = writeln!(
+                o,
+                "Dead-skill candidates (0 logged uses): {} → {}{more}",
+                dead.len(),
+                head.join(", ")
+            );
             let _ = writeln!(o, "  ({DEAD_DAYS_NOTE})");
         }
     }
@@ -227,7 +313,11 @@ pub fn check(repo_dir: &Path, used: &HashSet<String>, today: OffsetDateTime) -> 
         let top: Vec<String> = pc.iter().take(5).map(|(k, v)| format!("{k}:{v}")).collect();
         let _ = writeln!(o, "Papercuts open: {open} ({})", top.join(", "));
     }
-    let _ = writeln!(o, "Summary: {errors} errors, {} warnings", findings.len() - errors);
+    let _ = writeln!(
+        o,
+        "Summary: {errors} errors, {} warnings",
+        findings.len() - errors
+    );
     (o, errors > 0)
 }
 
@@ -236,7 +326,13 @@ struct IsoDateLike(OffsetDateTime);
 impl std::fmt::Display for IsoDateLike {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let d = self.0.date();
-        write!(f, "{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day())
+        write!(
+            f,
+            "{:04}-{:02}-{:02}",
+            d.year(),
+            u8::from(d.month()),
+            d.day()
+        )
     }
 }
 
@@ -247,10 +343,14 @@ pub fn index(repo_dir: &Path, relative_paths: bool) -> std::io::Result<usize> {
     let mut lines = vec![
         "# Library — skills not listed in sessions".to_owned(),
         String::new(),
-        "Scan this index when no always-on skill matches; Read the SKILL.md path and follow it.".to_owned(),
+        "Scan this index when no always-on skill matches; Read the SKILL.md path and follow it."
+            .to_owned(),
         String::new(),
     ];
-    let skills: Vec<LoadedSkill> = repo::load_all(repo_dir).into_iter().filter(|s| s.at.tier == Tier::Library).collect();
+    let skills: Vec<LoadedSkill> = repo::load_all(repo_dir)
+        .into_iter()
+        .filter(|s| s.at.tier == Tier::Library)
+        .collect();
     for s in &skills {
         let path = if relative_paths {
             s.at.path.to_string()

@@ -1,0 +1,52 @@
+# Example only: single-node Kubernetes with hostPath mounts. Replace every <...>.
+# Image: docker build --target server -t <registry>/skills-view-server:<tag> .
+# The workspace has no auth: expose it on a private network only. The public
+# landing page + demo is the separate `--target demo` image, with no mounts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: skills-view
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: skills-view}
+  template:
+    metadata:
+      labels: {app: skills-view}
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: <node-with-the-skills-repo>
+      containers:
+        - name: web
+          image: <registry>/skills-view-server:<tag>
+          ports: [{containerPort: 8080}]
+          volumeMounts:
+            - {name: repo, mountPath: /skills-repo, readOnly: true}
+            - {name: data, mountPath: /data, readOnly: true}
+            - {name: cc-projects, mountPath: /cc-projects, readOnly: true}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          securityContext:
+            # Claude Code keeps ~/.claude/projects at mode 700: run as the uid that
+            # owns the folders, or traces come back empty (the image default is 65532).
+            runAsUser: <uid-owning-the-folders>
+            runAsGroup: <its-gid>
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+      volumes:
+        - name: repo
+          hostPath: {path: <home>/.claude/skills, type: Directory}
+        - name: data
+          hostPath: {path: <home>/skills-view-data, type: DirectoryOrCreate}
+        - name: cc-projects
+          hostPath: {path: <home>/.claude/projects, type: Directory}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: skills-view
+spec:
+  selector: {app: skills-view}
+  ports: [{port: 80, targetPort: 8080}]

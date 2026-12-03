@@ -9,3 +9,6 @@ usage.log
 *.local.log
 host-names.json
 target/
+web/.test/
+web/dist/
+node_modules/

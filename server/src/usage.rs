@@ -37,7 +37,13 @@ fn kind(s: &str) -> Option<UsageKind> {
 fn row(line: &str) -> Option<UsageRow> {
     let p: Vec<&str> = line.split('\t').collect();
     let (ts, host, session, k, name) = match p.as_slice() {
-        [ts, host, session, k, name] => (*ts, *host, Some(*session).filter(|s| !s.is_empty()), *k, *name),
+        [ts, host, session, k, name] => (
+            *ts,
+            *host,
+            Some(*session).filter(|s| !s.is_empty()),
+            *k,
+            *name,
+        ),
         [ts, host, k, name] => (*ts, *host, None, *k, *name),
         _ => return None,
     };
@@ -86,7 +92,9 @@ impl Showcase {
     #[must_use]
     pub fn visibility(&self, name: &SkillName) -> Visibility {
         let n = name.as_str();
-        if self.skills.iter().any(|s| s == n) || self.prefixes.iter().any(|p| n.starts_with(p.as_str())) {
+        if self.skills.iter().any(|s| s == n)
+            || self.prefixes.iter().any(|p| n.starts_with(p.as_str()))
+        {
             Visibility::Public
         } else if self.personal.iter().any(|s| s == n) {
             Visibility::Personal
@@ -105,7 +113,9 @@ mod tests {
         let r = row("2026-12-01T10:00:00Z\tlaptop\tabcdef12\tinvoke\tlint-rules");
         assert!(r.is_some_and(|r| r.session.is_some()));
         assert!(row("2026-12-01T10:00:00Z\tlaptop\tread-library\tlint-rules").is_some());
-        assert!(row("2026-12-01T10:00:00Z\tlaptop\t\tinvoke\tmattpocock-skills:grilling").is_some());
+        assert!(
+            row("2026-12-01T10:00:00Z\tlaptop\t\tinvoke\tmattpocock-skills:grilling").is_some()
+        );
         assert!(row("garbage").is_none());
         assert!(row("2026-12-01T10:00:00Z\tlaptop\tabcdef12\tnope\tx").is_none());
     }

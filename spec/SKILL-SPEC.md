@@ -50,7 +50,7 @@ rejects unknown top-level keys.
 | `map` | how a system, machine or repo is wired | api-gateway-map |
 | `reference` | a domain knowledge base to look things up in | http-status-reference |
 
-Kind is declared, never inferred: the dashboard shows "unset" until a skill says what it is.
+Kind is declared, never inferred: the workspace shows "unset" until a skill says what it is.
 
 ## Body rules (warnings)
 
@@ -70,4 +70,4 @@ Read of a library `SKILL.md`:
 <utc ts>  <host>  <session id prefix>  <invoke|read-library>  <skill name>
 ```
 
-The doctor uses it to list dead-skill candidates; the dashboard charts it.
+The doctor uses it to list dead-skill candidates; the workspace charts it.

@@ -127,7 +127,8 @@ macro_rules! count_brand {
 
 // ------------------------------------------------------------------ names, paths
 
-static SKILL_NAME: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$").ok());
+static SKILL_NAME: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$").ok());
 static SHORT_SESSION: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{8}$").ok());
 
 string_brand!(
@@ -205,7 +206,10 @@ impl IsoTimestamp {
     #[must_use]
     pub fn now() -> Self {
         let now = OffsetDateTime::now_utc();
-        Self(now.format(&Rfc3339).unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_owned()))
+        Self(
+            now.format(&Rfc3339)
+                .unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_owned()),
+        )
     }
     /// The instant this timestamp names.
     #[must_use]

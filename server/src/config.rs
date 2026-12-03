@@ -54,10 +54,14 @@ impl Config {
         Ok(Self {
             repo,
             usage_log: data.as_ref().and_then(|d| existing(d.join("usage.log"))),
-            showcase: data.as_ref().and_then(|d| existing(d.join("showcase.json"))),
+            showcase: data
+                .as_ref()
+                .and_then(|d| existing(d.join("showcase.json"))),
             cc_projects: var("CC_PROJECTS").map(PathBuf::from).and_then(existing),
-            gateway_db: var("CCR_LOG_DIR").and_then(|d| existing(PathBuf::from(d).join("request-logs.sqlite"))),
-            trace_host: HostName::parse(var("TRACE_HOST").unwrap_or_else(hostname)).map_err(|e| e.to_string())?,
+            gateway_db: var("CCR_LOG_DIR")
+                .and_then(|d| existing(PathBuf::from(d).join("request-logs.sqlite"))),
+            trace_host: HostName::parse(var("TRACE_HOST").unwrap_or_else(hostname))
+                .map_err(|e| e.to_string())?,
             web_dir: PathBuf::from(var("WEB_DIR").unwrap_or_else(|| "web/dist".to_owned())),
             bind: var("BIND")
                 .unwrap_or_else(|| "0.0.0.0:8080".to_owned())

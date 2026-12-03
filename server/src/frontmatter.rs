@@ -45,9 +45,11 @@ pub struct Frontmatter {
     pub status: Option<Status>,
 }
 
-static FENCE: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^---\s*\n((?s:.*?))\n---\s*\n").ok());
+static FENCE: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"^---\s*\n((?s:.*?))\n---\s*\n").ok());
 static KEY: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^([A-Za-z_-]+):\s*(.*)$").ok());
-static NESTED: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^\s+([A-Za-z_-]+):\s*(.*)$").ok());
+static NESTED: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r"^\s+([A-Za-z_-]+):\s*(.*)$").ok());
 const BLOCK: [&str; 6] = [">", ">-", "|", "|-", ">+", "|+"];
 
 fn unquote(s: &str) -> String {
@@ -67,17 +69,27 @@ fn key_value<'a>(re: &LazyLock<Option<Regex>>, line: &'a str) -> Option<(String,
 #[must_use]
 pub fn parse(text: &str) -> SkillFile {
     let Some(caps) = FENCE.as_ref().and_then(|re| re.captures(text)) else {
-        return SkillFile { raw: BTreeMap::new(), has_frontmatter: false, body: text.to_owned() };
+        return SkillFile {
+            raw: BTreeMap::new(),
+            has_frontmatter: false,
+            body: text.to_owned(),
+        };
     };
     let (Some(whole), Some(block)) = (caps.get(0), caps.get(1)) else {
-        return SkillFile { raw: BTreeMap::new(), has_frontmatter: false, body: text.to_owned() };
+        return SkillFile {
+            raw: BTreeMap::new(),
+            has_frontmatter: false,
+            body: text.to_owned(),
+        };
     };
     let lines: Vec<&str> = block.as_str().split('\n').collect();
     let mut raw = BTreeMap::new();
     let mut i = 0;
     while let Some(line) = lines.get(i) {
         i += 1;
-        let Some((key, first)) = key_value(&KEY, line) else { continue };
+        let Some((key, first)) = key_value(&KEY, line) else {
+            continue;
+        };
         let first = first.trim();
         if BLOCK.contains(&first) {
             let mut parts = Vec::new();
@@ -99,12 +111,23 @@ pub fn parse(text: &str) -> SkillFile {
                 }
                 i += 1;
             }
-            raw.insert(key, if sub.is_empty() { Value::Text(String::new()) } else { Value::Map(sub) });
+            raw.insert(
+                key,
+                if sub.is_empty() {
+                    Value::Text(String::new())
+                } else {
+                    Value::Map(sub)
+                },
+            );
         } else {
             raw.insert(key, Value::Text(unquote(first)));
         }
     }
-    SkillFile { raw, has_frontmatter: true, body: text.get(whole.end()..).unwrap_or_default().to_owned() }
+    SkillFile {
+        raw,
+        has_frontmatter: true,
+        body: text.get(whole.end()..).unwrap_or_default().to_owned(),
+    }
 }
 
 impl SkillFile {

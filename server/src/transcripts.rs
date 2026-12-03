@@ -18,7 +18,9 @@ use crate::catalog;
 use crate::config::Config;
 use crate::gateway;
 use crate::repo;
-use crate::types::{FileName, IsoTimestamp, ModelId, RelPath, Seconds, ShortSessionId, SkillName, TokenCount};
+use crate::types::{
+    FileName, IsoTimestamp, ModelId, RelPath, Seconds, ShortSessionId, SkillName, TokenCount,
+};
 
 /// Newest transcripts scanned for `/api/traces`.
 const SCAN_FILES: usize = 600;
@@ -77,7 +79,12 @@ fn user_text(content: Option<&Value>) -> String {
     if t.is_empty() || t.starts_with('<') || head.contains("tool_result") {
         return String::new();
     }
-    t.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect()
+    t.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(160)
+        .collect()
 }
 
 /// `…/.claude/skills/[library/<domain>/]<skill>/<rest>` → (skill, rest).
@@ -90,27 +97,53 @@ fn skill_path(fp: &str, names: &Names) -> Option<(SkillName, String)> {
     }
     let name = names.get(*parts.first()?)?.clone();
     let rest = parts.get(1..).unwrap_or_default().join("/");
-    Some((name, if rest.is_empty() { "SKILL.md".to_owned() } else { rest }))
+    Some((
+        name,
+        if rest.is_empty() {
+            "SKILL.md".to_owned()
+        } else {
+            rest
+        },
+    ))
 }
 
-fn tool_events(content: &Value, ts: Option<&IsoTimestamp>, names: &Names, sub: bool, out: &mut Vec<RawEvent>) {
+fn tool_events(
+    content: &Value,
+    ts: Option<&IsoTimestamp>,
+    names: &Names,
+    sub: bool,
+    out: &mut Vec<RawEvent>,
+) {
     for c in content.as_array().into_iter().flatten() {
         if c.get("type").and_then(Value::as_str) != Some("tool_use") {
             continue;
         }
         let input = c.get("input");
         let field = |k: &str| input.and_then(|i| i.get(k));
-        let ev = |step, node, file| RawEvent { ts: ts.cloned(), step, node, file, sub };
+        let ev = |step, node, file| RawEvent {
+            ts: ts.cloned(),
+            step,
+            node,
+            file,
+            sub,
+        };
         match c.get("name").and_then(Value::as_str) {
             Some("Skill") => {
-                let v = field("skill").filter(|v| !v.is_null()).or_else(|| field("command"));
-                let s = v.and_then(Value::as_str).unwrap_or_default().trim_start_matches('/');
+                let v = field("skill")
+                    .filter(|v| !v.is_null())
+                    .or_else(|| field("command"));
+                let s = v
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .trim_start_matches('/');
                 if let Some(node) = names.get(s) {
                     out.push(ev(Step::Invoke, node.clone(), String::new()));
                 }
             }
             Some("Read") => {
-                let fp = field("file_path").and_then(Value::as_str).unwrap_or_default();
+                let fp = field("file_path")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
                 if let Some((node, rel)) = skill_path(fp, names) {
                     if rel == "SKILL.md" {
                         out.push(ev(Step::Read, node, rel));
@@ -147,25 +180,37 @@ fn scan_lines(f: &Path, names: &Names, sub: bool) -> Scan {
                 .and_then(|m| IsoTimestamp::parse(m.as_str()).ok());
         }
         let want_task = scan.task.is_empty() && raw.contains(r#""type":"user""#);
-        let want_tool =
-            raw.contains(r#""tool_use""#) && (raw.contains(r#""Skill""#) || raw.contains("/.claude/skills/"));
+        let want_tool = raw.contains(r#""tool_use""#)
+            && (raw.contains(r#""Skill""#) || raw.contains("/.claude/skills/"));
         if !want_task && !want_tool {
             continue;
         }
-        let Ok(o) = serde_json::from_str::<Value>(raw) else { continue };
+        let Ok(o) = serde_json::from_str::<Value>(raw) else {
+            continue;
+        };
         let kind = o.get("type").and_then(Value::as_str);
         let message = o.get("message");
         let content = message.and_then(|m| m.get("content"));
-        if want_task && kind == Some("user") && o.get("isMeta").and_then(Value::as_bool) != Some(true) {
+        if want_task
+            && kind == Some("user")
+            && o.get("isMeta").and_then(Value::as_bool) != Some(true)
+        {
             scan.task = user_text(content);
         }
         if !want_tool || kind != Some("assistant") {
             continue;
         }
         if scan.model.is_empty() {
-            message.and_then(|m| m.get("model")).and_then(Value::as_str).unwrap_or_default().clone_into(&mut scan.model);
+            message
+                .and_then(|m| m.get("model"))
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .clone_into(&mut scan.model);
         }
-        let ts = o.get("timestamp").and_then(Value::as_str).and_then(|t| IsoTimestamp::parse(t).ok());
+        let ts = o
+            .get("timestamp")
+            .and_then(Value::as_str)
+            .and_then(|t| IsoTimestamp::parse(t).ok());
         if let Some(c) = content {
             tool_events(c, ts.as_ref(), names, sub, &mut scan.events);
         }
@@ -175,8 +220,13 @@ fn scan_lines(f: &Path, names: &Names, sub: bool) -> Scan {
 
 impl Cache {
     fn scan(&self, f: &Path, names: &Names, sub: bool) -> Arc<Scan> {
-        let key = fs::metadata(f).ok().map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len()));
-        let mut map = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let key = fs::metadata(f)
+            .ok()
+            .map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len()));
+        let mut map = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let (Some(k), Some((hk, hit))) = (key, map.get(f))
             && *hk == k
         {
@@ -185,7 +235,10 @@ impl Cache {
         drop(map);
         let scan = Arc::new(scan_lines(f, names, sub));
         if let Some(k) = key {
-            map = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            map = self
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             map.insert(f.to_path_buf(), (k, Arc::clone(&scan)));
         }
         scan
@@ -208,7 +261,8 @@ impl Cache {
             events.extend(self.scan(&s, names, true).events.iter().cloned());
         }
         events.sort_by(|a, b| ts_str(a).cmp(ts_str(b)));
-        events.dedup_by(|e, prev| prev.step == e.step && prev.node == e.node && prev.file == e.file);
+        events
+            .dedup_by(|e, prev| prev.step == e.step && prev.node == e.node && prev.file == e.file);
         (scan, events)
     }
 }
@@ -226,16 +280,33 @@ fn to_events(raw: Vec<RawEvent>, start: Option<&IsoTimestamp>) -> Vec<TraceEvent
                 _ => Seconds::ZERO,
             };
             Some(match e.step {
-                Step::Invoke => TraceEvent::Invoke { dt, node: e.node, sub: e.sub },
-                Step::Read => TraceEvent::Read { dt, node: e.node, file: FileName::skill_md(), sub: e.sub },
-                Step::Ref => TraceEvent::Ref { dt, node: e.node, file: RelPath::parse(e.file).ok()?, sub: e.sub },
+                Step::Invoke => TraceEvent::Invoke {
+                    dt,
+                    node: e.node,
+                    sub: e.sub,
+                },
+                Step::Read => TraceEvent::Read {
+                    dt,
+                    node: e.node,
+                    file: FileName::skill_md(),
+                    sub: e.sub,
+                },
+                Step::Ref => TraceEvent::Ref {
+                    dt,
+                    node: e.node,
+                    file: RelPath::parse(e.file).ok()?,
+                    sub: e.sub,
+                },
             })
         })
         .collect()
 }
 
 fn skill_names(repo_dir: &Path) -> Names {
-    repo::list(repo_dir).into_iter().map(|s| (s.name.as_str().to_owned(), s.name)).collect()
+    repo::list(repo_dir)
+        .into_iter()
+        .map(|s| (s.name.as_str().to_owned(), s.name))
+        .collect()
 }
 
 /// Every `<project>/<session>.jsonl`, newest first.
@@ -263,7 +334,11 @@ fn short_id(f: &Path) -> Option<ShortSessionId> {
 }
 
 fn task(scan: &Scan) -> String {
-    if scan.task.is_empty() { NO_PROMPT.to_owned() } else { scan.task.clone() }
+    if scan.task.is_empty() {
+        NO_PROMPT.to_owned()
+    } else {
+        scan.task.clone()
+    }
 }
 
 fn model(scan: &Scan) -> ModelId {
@@ -288,7 +363,10 @@ pub fn traces(cfg: &Config, cache: &Cache, limit: usize) -> Traces {
         if events.is_empty() {
             continue;
         }
-        let start = scan.first.clone().or_else(|| events.first().and_then(|e| e.ts.clone()));
+        let start = scan
+            .first
+            .clone()
+            .or_else(|| events.first().and_then(|e| e.ts.clone()));
         out.push(Trace {
             id,
             task: task(&scan),
@@ -302,17 +380,26 @@ pub fn traces(cfg: &Config, cache: &Cache, limit: usize) -> Traces {
             break;
         }
     }
-    Traces { traces: out, source: format!("{} transcripts", cfg.trace_host), generated_at: IsoTimestamp::now() }
+    Traces {
+        traces: out,
+        source: format!("{} transcripts", cfg.trace_host),
+        generated_at: IsoTimestamp::now(),
+    }
 }
 
 /// `/api/trace-detail`: one session with skill weights and gateway growth.
 #[must_use]
 pub fn trace_detail(cfg: &Config, cache: &Cache, id: &ShortSessionId) -> Option<TraceDetail> {
     let base = cfg.cc_projects.as_ref()?;
-    let f = session_files(base).into_iter().find(|p| file_name(p).starts_with(id.as_str()))?;
+    let f = session_files(base)
+        .into_iter()
+        .find(|p| file_name(p).starts_with(id.as_str()))?;
     let names = skill_names(&cfg.repo);
     let (scan, raw) = cache.session(&f, &names);
-    let start = scan.first.clone().or_else(|| raw.first().and_then(|e| e.ts.clone()));
+    let start = scan
+        .first
+        .clone()
+        .or_else(|| raw.first().and_then(|e| e.ts.clone()));
     let events = to_events(raw, start.as_ref());
     let touched: HashSet<&SkillName> = events.iter().map(TraceEvent::node).collect();
     let all = repo::load_all(&cfg.repo);
@@ -320,7 +407,10 @@ pub fn trace_detail(cfg: &Config, cache: &Cache, id: &ShortSessionId) -> Option<
         .iter()
         .filter(|s| touched.contains(&s.at.name))
         .map(|s| {
-            let w = SkillWeight { est: TokenCount::from_chars(repo::skill_bytes(&s.at)), path: s.at.path.clone() };
+            let w = SkillWeight {
+                est: TokenCount::from_chars(repo::skill_bytes(&s.at)),
+                path: s.at.path.clone(),
+            };
             (s.at.name.clone(), w)
         })
         .collect();
@@ -347,7 +437,10 @@ mod tests {
 
     #[test]
     fn user_text_skips_meta_and_collapses() {
-        assert_eq!(user_text(Some(&Value::String("  fix   the\nbuild ".into()))), "fix the build");
+        assert_eq!(
+            user_text(Some(&Value::String("  fix   the\nbuild ".into()))),
+            "fix the build"
+        );
         assert_eq!(user_text(Some(&Value::String("<command-name>".into()))), "");
     }
 
@@ -357,7 +450,10 @@ mod tests {
         if let Ok(n) = SkillName::parse("deploy") {
             names.insert("deploy".into(), n);
         }
-        let p = skill_path("/h/.claude/skills/library/ops/deploy/references/a.md", &names);
+        let p = skill_path(
+            "/h/.claude/skills/library/ops/deploy/references/a.md",
+            &names,
+        );
         assert_eq!(p.map(|(_, r)| r).as_deref(), Some("references/a.md"));
         let p = skill_path("/h/.claude/skills/deploy/SKILL.md", &names);
         assert_eq!(p.map(|(_, r)| r).as_deref(), Some("SKILL.md"));

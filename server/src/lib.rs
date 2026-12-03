@@ -13,3 +13,4 @@ pub mod repo;
 pub mod transcripts;
 pub mod types;
 pub mod usage;
+pub mod view;

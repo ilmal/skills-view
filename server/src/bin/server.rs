@@ -1,4 +1,4 @@
-//! skills-view-server: the JSON API plus the built web UI.
+//! skills-view-server: the private workspace on live data, plus its JSON API.
 //!
 //! Environment: `SKILLS_REPO` (required), `SKILLS_DATA`, `CC_PROJECTS`,
 //! `CCR_LOG_DIR`, `TRACE_HOST`, `WEB_DIR`, `BIND`. See `config.rs`.
@@ -12,18 +12,17 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Serialize;
+use skills_view::catalog;
 use skills_view::config::Config;
 use skills_view::transcripts::{self, Cache};
 use skills_view::types::ShortSessionId;
-use skills_view::catalog;
-use tower_http::services::{ServeDir, ServeFile};
+use skills_view::view::model::Source;
+use skills_view::view::routes::{CSP, workspace};
+use skills_view::view::source::Live;
+use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
 
-struct App {
-    cfg: Config,
-    cache: Cache,
-}
-
+type App = Live;
 type Shared = State<Arc<App>>;
 
 const DEFAULT_TRACES: usize = 80;
@@ -68,18 +67,27 @@ async fn traces(State(a): Shared, Query(q): Query<HashMap<String, String>>) -> R
         Some(Ok(n)) if (1..=MAX_TRACES).contains(&n) => n,
         Some(_) => return fail(StatusCode::BAD_REQUEST, "limit must be 1..300"),
     };
-    json(a, move |a| Some(transcripts::traces(&a.cfg, &a.cache, limit))).await
+    json(a, move |a| {
+        Some(transcripts::traces(&a.cfg, &a.cache, limit))
+    })
+    .await
 }
 
 async fn trace_detail(State(a): Shared, Query(q): Query<HashMap<String, String>>) -> Response {
-    let Some(id) = q.get("id").and_then(|i| ShortSessionId::parse(i.as_str()).ok()) else {
+    let Some(id) = q
+        .get("id")
+        .and_then(|i| ShortSessionId::parse(i.as_str()).ok())
+    else {
         return fail(StatusCode::BAD_REQUEST, "id must be 8 hex characters");
     };
     json(a, move |a| transcripts::trace_detail(&a.cfg, &a.cache, &id)).await
 }
 
 fn header_layer(name: &'static str, value: &'static str) -> SetResponseHeaderLayer<HeaderValue> {
-    SetResponseHeaderLayer::overriding(HeaderName::from_static(name), HeaderValue::from_static(value))
+    SetResponseHeaderLayer::overriding(
+        HeaderName::from_static(name),
+        HeaderValue::from_static(value),
+    )
 }
 
 #[tokio::main]
@@ -93,7 +101,10 @@ async fn main() -> std::process::ExitCode {
     };
     let bind = cfg.bind;
     let web = cfg.web_dir.clone();
-    let app = Arc::new(App { cfg, cache: Cache::default() });
+    let app = Arc::new(Live {
+        cfg,
+        cache: Cache::default(),
+    });
 
     // Warm the transcript cache so the first Traces view does not wait on a cold scan.
     let warm = Arc::clone(&app);
@@ -101,6 +112,7 @@ async fn main() -> std::process::ExitCode {
         let _ = transcripts::traces(&warm.cfg, &warm.cache, DEFAULT_TRACES);
     });
 
+    let src: Arc<dyn Source> = app.clone();
     let router = Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/api/meta", get(meta))
@@ -109,12 +121,16 @@ async fn main() -> std::process::ExitCode {
         .route("/api/usage", get(usage))
         .route("/api/traces", get(traces))
         .route("/api/trace-detail", get(trace_detail))
-        .route_service("/", ServeFile::new(web.join("app.html")))
-        .fallback_service(ServeDir::new(&web))
-        .with_state(app)
+        .with_state(Arc::clone(&app))
+        .merge(workspace(src, "", "/assets"))
+        .nest_service("/assets", ServeDir::new(&web))
         .layer(header_layer("x-content-type-options", "nosniff"))
-        .layer(header_layer("referrer-policy", "strict-origin-when-cross-origin"))
-        .layer(header_layer("x-frame-options", "SAMEORIGIN"));
+        .layer(header_layer(
+            "referrer-policy",
+            "strict-origin-when-cross-origin",
+        ))
+        .layer(header_layer("x-frame-options", "SAMEORIGIN"))
+        .layer(header_layer("content-security-policy", CSP));
 
     let listener = match tokio::net::TcpListener::bind(bind).await {
         Ok(l) => l,
@@ -127,7 +143,10 @@ async fn main() -> std::process::ExitCode {
     let shutdown = async {
         let _ = tokio::signal::ctrl_c().await;
     };
-    match axum::serve(listener, router).with_graceful_shutdown(shutdown).await {
+    match axum::serve(listener, router)
+        .with_graceful_shutdown(shutdown)
+        .await
+    {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("serve: {e}");

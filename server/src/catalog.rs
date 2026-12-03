@@ -9,7 +9,9 @@ use crate::api::{
 };
 use crate::config::Config;
 use crate::repo::{self, LoadedSkill};
-use crate::types::{CharCount, HostName, IsoDate, IsoTimestamp, LineCount, SkillName, TokenCount, UseCount};
+use crate::types::{
+    CharCount, HostName, IsoDate, IsoTimestamp, LineCount, SkillName, TokenCount, UseCount,
+};
 use crate::usage::{self, Showcase, UsageRow};
 
 fn len(n: usize) -> u64 {
@@ -60,7 +62,12 @@ pub fn meta(cfg: &Config) -> Meta {
     }
 }
 
-fn skill(s: &LoadedSkill, names: &[SkillName], uses: &HashMap<SkillName, Tally>, sc: &Showcase) -> Skill {
+fn skill(
+    s: &LoadedSkill,
+    names: &[SkillName],
+    uses: &HashMap<SkillName, Tally>,
+    sc: &Showcase,
+) -> Skill {
     let name = &s.at.name;
     // A cross-reference is another skill's name in backticks; bare words give false edges.
     let mut xrefs: Vec<SkillName> = names
@@ -103,8 +110,17 @@ pub fn skills(cfg: &Config) -> Skills {
     let names: Vec<SkillName> = all.iter().map(|s| s.at.name.clone()).collect();
     let uses = tally(&usage::read(cfg.usage_log.as_deref()));
     let mut out: Vec<Skill> = all.iter().map(|s| skill(s, &names, &uses, &sc)).collect();
-    out.sort_by(|a, b| b.usage.total.get().cmp(&a.usage.total.get()).then_with(|| a.name.cmp(&b.name)));
-    Skills { skills: out, generated_at: IsoTimestamp::now() }
+    out.sort_by(|a, b| {
+        b.usage
+            .total
+            .get()
+            .cmp(&a.usage.total.get())
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Skills {
+        skills: out,
+        generated_at: IsoTimestamp::now(),
+    }
 }
 
 /// Always-on descriptions' characters.
@@ -176,7 +192,11 @@ pub fn usage(cfg: &Config) -> Usage {
     let mut index: HashMap<SkillName, usize> = HashMap::new();
     for r in &rows {
         if let Some(day) = r.ts.date() {
-            let h = daily.entry(day).or_default().entry(r.host.clone()).or_default();
+            let h = daily
+                .entry(day)
+                .or_default()
+                .entry(r.host.clone())
+                .or_default();
             *h = h.incremented();
         }
         let k = kinds.entry(r.kind).or_default();
@@ -206,9 +226,9 @@ pub fn usage(cfg: &Config) -> Usage {
         dead,
         hosts: hosts.into_iter().collect(),
         total: len(rows.len()),
-        data_note: rows
-            .is_empty()
-            .then(|| "no usage logged yet; install hooks/ and charts fill in as sessions run".to_owned()),
+        data_note: rows.is_empty().then(|| {
+            "no usage logged yet; install hooks/ and charts fill in as sessions run".to_owned()
+        }),
         generated_at: IsoTimestamp::now(),
     }
 }

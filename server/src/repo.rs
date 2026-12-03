@@ -54,10 +54,16 @@ fn subdirs(p: &Path) -> Vec<String> {
 
 fn capitalise(s: &str) -> String {
     let mut c = s.chars();
-    c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+    c.next()
+        .map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
 }
 
-fn skill_dir(repo: &Path, dir: PathBuf, tier: Tier, domain_folder: Option<String>) -> Option<SkillDir> {
+fn skill_dir(
+    repo: &Path,
+    dir: PathBuf,
+    tier: Tier,
+    domain_folder: Option<String>,
+) -> Option<SkillDir> {
     if !dir.join("SKILL.md").is_file() {
         return None;
     }
@@ -67,7 +73,14 @@ fn skill_dir(repo: &Path, dir: PathBuf, tier: Tier, domain_folder: Option<String
         Some(d) => DomainName::parse(capitalise(d)).ok()?,
     };
     let path = RelPath::parse(dir.join("SKILL.md").strip_prefix(repo).ok()?.to_str()?).ok()?;
-    Some(SkillDir { tier, name, domain_folder, domain, dir, path })
+    Some(SkillDir {
+        tier,
+        name,
+        domain_folder,
+        domain,
+        dir,
+        path,
+    })
 }
 
 /// Every skill in the repo: always-on (sorted), then library by domain and name.
@@ -84,7 +97,12 @@ pub fn list(repo: &Path) -> Vec<SkillDir> {
     if is_dir(&lib) {
         for dom in subdirs(&lib) {
             for n in subdirs(&lib.join(&dom)) {
-                out.extend(skill_dir(repo, lib.join(&dom).join(&n), Tier::Library, Some(dom.clone())));
+                out.extend(skill_dir(
+                    repo,
+                    lib.join(&dom).join(&n),
+                    Tier::Library,
+                    Some(dom.clone()),
+                ));
             }
         }
     }
@@ -116,7 +134,10 @@ pub fn reference_files(s: &SkillDir) -> Vec<FileName> {
         .filter_map(|e| e.file_name().into_string().ok())
         .collect();
     names.sort();
-    names.into_iter().filter_map(|n| FileName::parse(n).ok()).collect()
+    names
+        .into_iter()
+        .filter_map(|n| FileName::parse(n).ok())
+        .collect()
 }
 
 /// Every file under `dir`, recursively.
@@ -139,6 +160,10 @@ pub fn walk_files(dir: &Path) -> Vec<PathBuf> {
 pub fn skill_bytes(s: &SkillDir) -> u64 {
     let size = |p: &Path| fs::metadata(p).map_or(0, |m| m.len());
     let refs = s.dir.join("references");
-    let refs_total: u64 = if is_dir(&refs) { walk_files(&refs).iter().map(|p| size(p)).sum() } else { 0 };
+    let refs_total: u64 = if is_dir(&refs) {
+        walk_files(&refs).iter().map(|p| size(p)).sum()
+    } else {
+        0
+    };
     size(&s.dir.join("SKILL.md")) + refs_total
 }

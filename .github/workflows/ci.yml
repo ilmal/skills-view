@@ -1,0 +1,32 @@
+name: ci
+on: [push, pull_request]
+permissions: {contents: read}
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: server}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: {components: "clippy, rustfmt"}
+      - uses: Swatinem/rust-cache@v2
+        with: {workspaces: server}
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: skills-doctor on the examples (fails on errors)
+        run: cargo run --quiet --locked --bin skills-doctor -- --repo ../examples/skills check
+      - name: INDEX.md is up to date
+        run: |
+          cargo run --quiet --locked --bin skills-doctor -- --repo ../examples/skills index --relative
+          git diff --exit-code ../examples/skills/library/INDEX.md
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22.23", cache: npm}
+      - run: npm ci
+      - run: npm run verify
+      - name: hooks shell syntax
+        run: bash -n hooks/*.sh

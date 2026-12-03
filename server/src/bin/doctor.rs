@@ -28,14 +28,28 @@ fn used(central: bool) -> HashSet<String> {
     if !central {
         return names;
     }
-    match std::env::var("SKILLS_USAGE_HUB").ok().filter(|h| !h.is_empty()) {
-        None => println!("[note] --central needs SKILLS_USAGE_HUB (ssh host); local-machine view only"),
+    match std::env::var("SKILLS_USAGE_HUB")
+        .ok()
+        .filter(|h| !h.is_empty())
+    {
+        None => {
+            println!("[note] --central needs SKILLS_USAGE_HUB (ssh host); local-machine view only");
+        }
         Some(hub) => {
             let out = Command::new("ssh")
-                .args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=8", &hub, "cat ~/.claude/skill-usage.log"])
+                .args([
+                    "-o",
+                    "BatchMode=yes",
+                    "-o",
+                    "ConnectTimeout=8",
+                    &hub,
+                    "cat ~/.claude/skill-usage.log",
+                ])
                 .output();
             match out {
-                Ok(o) if o.status.success() => doctor::usage_names(&String::from_utf8_lossy(&o.stdout), &mut names),
+                Ok(o) if o.status.success() => {
+                    doctor::usage_names(&String::from_utf8_lossy(&o.stdout), &mut names);
+                }
                 _ => println!("[note] --central fetch failed; local-machine view only"),
             }
         }
@@ -44,15 +58,22 @@ fn used(central: bool) -> HashSet<String> {
 }
 
 fn main() -> ExitCode {
-    let mut repo = std::env::var("SKILLS_REPO").ok().filter(|r| !r.is_empty()).unwrap_or_else(|| ".".to_owned());
+    let mut repo = std::env::var("SKILLS_REPO")
+        .ok()
+        .filter(|r| !r.is_empty())
+        .unwrap_or_else(|| ".".to_owned());
     let (mut central, mut relative, mut cmd) = (false, false, None);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
-            "--repo" => if let Some(r) = args.next() { repo = r } else {
-                eprintln!("{USAGE}");
-                return ExitCode::from(2);
-            },
+            "--repo" => {
+                if let Some(r) = args.next() {
+                    repo = r;
+                } else {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                }
+            }
             "--central" => central = true,
             "--relative" => relative = true,
             "check" | "index" if cmd.is_none() => cmd = Some(a),
@@ -67,7 +88,11 @@ fn main() -> ExitCode {
         Some("check") => {
             let (report, failed) = doctor::check(&repo, &used(central), OffsetDateTime::now_utc());
             print!("{report}");
-            if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+            if failed {
+                ExitCode::FAILURE
+            } else {
+                ExitCode::SUCCESS
+            }
         }
         Some("index") => match doctor::index(&repo, relative) {
             Ok(n) => {

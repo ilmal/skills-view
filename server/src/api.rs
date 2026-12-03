@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::types::{
-    CharCount, DomainName, FileName, HostName, IsoDate, IsoTimestamp, LineCount, ModelId, RelPath, Seconds,
-    ShortSessionId, SkillName, TokenCount, UseCount,
+    CharCount, DomainName, FileName, HostName, IsoDate, IsoTimestamp, LineCount, ModelId, RelPath,
+    Seconds, ShortSessionId, SkillName, TokenCount, UseCount,
 };
 
 /// `metadata.kind`, or `unset` when a skill does not declare one.
@@ -32,7 +32,14 @@ pub enum Kind {
 
 impl Kind {
     /// The six declarable kinds (not `unset`).
-    pub const DECLARABLE: [Self; 6] = [Self::Skill, Self::Runbook, Self::Gotcha, Self::Guide, Self::Map, Self::Reference];
+    pub const DECLARABLE: [Self; 6] = [
+        Self::Skill,
+        Self::Runbook,
+        Self::Gotcha,
+        Self::Guide,
+        Self::Map,
+        Self::Reference,
+    ];
 
     /// Parse a declared kind; `unset` is not declarable.
     #[must_use]
@@ -102,7 +109,7 @@ pub enum UsageKind {
 // ------------------------------------------------------------------ /api/meta
 
 /// `/api/meta`.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Meta {
     /// When this response was built.
     pub generated_at: IsoTimestamp,
@@ -169,7 +176,7 @@ pub struct Skill {
 }
 
 /// `/api/skills`.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Skills {
     /// Most-used first, then by name.
     pub skills: Vec<Skill>,
@@ -180,7 +187,7 @@ pub struct Skills {
 // ------------------------------------------------------------------ /api/context
 
 /// One always-on description and its listing cost.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ContextEntry {
     /// Skill.
     pub name: SkillName,
@@ -195,7 +202,7 @@ pub struct ContextEntry {
 }
 
 /// `/api/context`.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Context {
     /// The listing budget.
     pub budget_tokens: TokenCount,
@@ -218,7 +225,7 @@ pub struct Context {
 // ------------------------------------------------------------------ /api/usage
 
 /// `/api/usage`.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Usage {
     /// Uses per day per machine.
     pub daily: BTreeMap<IsoDate, BTreeMap<HostName, UseCount>>,
@@ -288,7 +295,7 @@ impl TraceEvent {
 }
 
 /// One session.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Trace {
     /// Short session id.
     pub id: ShortSessionId,
@@ -307,7 +314,7 @@ pub struct Trace {
 }
 
 /// `/api/traces`.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Traces {
     /// Newest first.
     pub traces: Vec<Trace>,
@@ -333,7 +340,7 @@ pub struct GrowthPoint {
 }
 
 /// Estimated weight of a skill when read.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillWeight {
     /// SKILL.md + references, bytes ÷ 4.
     pub est: TokenCount,
@@ -342,7 +349,7 @@ pub struct SkillWeight {
 }
 
 /// `/api/trace-detail`.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TraceDetail {
     /// Short session id.
     pub id: ShortSessionId,

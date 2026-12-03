@@ -18,7 +18,10 @@ fn session_header(raw: Option<&str>) -> String {
         return String::new();
     };
     v.as_object()
-        .and_then(|h| h.iter().find(|(k, _)| k.eq_ignore_ascii_case("x-claude-code-session-id")))
+        .and_then(|h| {
+            h.iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("x-claude-code-session-id"))
+        })
         .and_then(|(_, v)| v.as_str())
         .unwrap_or_default()
         .to_owned()
@@ -26,11 +29,16 @@ fn session_header(raw: Option<&str>) -> String {
 
 /// The log stores UTC, sometimes without a zone suffix.
 fn utc(s: &str) -> Option<OffsetDateTime> {
-    OffsetDateTime::parse(s, &Rfc3339).ok().or_else(|| OffsetDateTime::parse(&format!("{s}Z"), &Rfc3339).ok())
+    OffsetDateTime::parse(s, &Rfc3339)
+        .ok()
+        .or_else(|| OffsetDateTime::parse(&format!("{s}Z"), &Rfc3339).ok())
 }
 
 fn bound(t: OffsetDateTime) -> String {
-    t.format(format_description!("[year]-[month]-[day]T[hour]:[minute]:[second]")).unwrap_or_default()
+    t.format(format_description!(
+        "[year]-[month]-[day]T[hour]:[minute]:[second]"
+    ))
+    .unwrap_or_default()
 }
 
 fn tokens(n: Option<i64>) -> TokenCount {
@@ -46,13 +54,22 @@ struct Row {
 }
 
 fn rows(db: &Path, from: &str, to: &str) -> rusqlite::Result<Vec<Row>> {
-    let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    let conn = Connection::open_with_flags(
+        db,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
     let mut st = conn.prepare(
         "SELECT created_at, request_headers, model, input_tokens, output_tokens FROM request_logs \
          WHERE created_at >= ?1 AND created_at <= ?2 ORDER BY created_at",
     )?;
     st.query_map([from, to], |r| {
-        Ok(Row { created_at: r.get(0)?, headers: r.get(1)?, model: r.get(2)?, input: r.get(3)?, output: r.get(4)? })
+        Ok(Row {
+            created_at: r.get(0)?,
+            headers: r.get(1)?,
+            model: r.get(2)?,
+            input: r.get(3)?,
+            output: r.get(4)?,
+        })
     })?
     .collect()
 }
@@ -100,7 +117,10 @@ mod tests {
         drop(c);
         let id = ShortSessionId::parse("abcdef12").map_err(|_| rusqlite::Error::InvalidQuery)?;
         let start = utc("2026-12-01T10:00:00Z").ok_or(rusqlite::Error::InvalidQuery)?;
-        let g: Vec<(u64, u64)> = growth(Some(&db), &id, start).iter().map(|p| (p.dt.get(), p.input.get())).collect();
+        let g: Vec<(u64, u64)> = growth(Some(&db), &id, start)
+            .iter()
+            .map(|p| (p.dt.get(), p.input.get()))
+            .collect();
         assert_eq!(g, vec![(5, 1000), (60, 2500)]);
         assert!(growth(None, &id, start).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
