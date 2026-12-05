@@ -167,7 +167,11 @@ async fn main() -> std::process::ExitCode {
     };
     let bind = cfg.bind;
     let web = cfg.web_dir.clone();
-    let lib = Library::new(cfg.cc_projects.clone(), cfg.repo.clone());
+    let lib = Library::new(
+        cfg.cc_projects.clone(),
+        cfg.repo.clone(),
+        cfg.gateway_db.clone(),
+    );
     let app = Arc::new(Live {
         cfg,
         cache: Cache::default(),

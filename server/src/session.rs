@@ -26,6 +26,9 @@ use time::OffsetDateTime;
 
 use crate::types::{CallId, IsoTimestamp, ModelId, ShortSessionId, SkillName, TokenCount};
 
+/// Context below this is too small for a cache miss to matter.
+const COLD_MIN: u64 = 10_000;
+
 /// A drop of more than 1/5 between turns is a reset (compaction or clearing).
 const RESET_NUM: u64 = 4;
 const RESET_DEN: u64 = 5;
@@ -191,7 +194,7 @@ pub enum InjectionKind {
 
 /// Token usage of one model call.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, JsonSchema)]
-pub struct Usage {
+pub struct TurnUsage {
     /// Uncached input.
     pub input: TokenCount,
     /// Input read from cache.
@@ -202,7 +205,7 @@ pub struct Usage {
     pub output: TokenCount,
 }
 
-impl Usage {
+impl TurnUsage {
     /// The context the model saw: all input, cached or not.
     #[must_use]
     pub const fn context(&self) -> TokenCount {
@@ -259,7 +262,7 @@ pub struct Turn {
     /// The model that answered.
     pub model: ModelId,
     /// Reported usage.
-    pub usage: Usage,
+    pub usage: TurnUsage,
     /// `usage.context()`, the context the model saw.
     pub context: TokenCount,
     /// Change from the previous turn's context.
@@ -278,6 +281,94 @@ pub struct Turn {
     pub inflow: Vec<Inflow>,
     /// `delta` minus the estimated inflow (estimation error plus unseen parts).
     pub unattributed: i64,
+    /// Almost nothing came from cache although the turn before had context:
+    /// the whole prompt was read fresh (a cache expiry or a new provider).
+    pub cold: bool,
+    /// The upstream model a router actually sent this call to, from the
+    /// router's request log. `None` when no log was read or no row matched.
+    pub routed: Option<ModelId>,
+    /// Why the context jumped, for turns that rose by 2k or more.
+    pub why: Option<Why>,
+}
+
+/// The cause of a context jump.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Why {
+    /// New content entered: the estimates explain most of the rise.
+    Content,
+    /// The router moved the session to another model. Its tokenizer counts
+    /// the same context differently and its cache starts cold.
+    Switch {
+        /// The model of the turn before.
+        from: Option<ModelId>,
+        /// The model of this turn.
+        to: ModelId,
+    },
+    /// The prompt was read fresh and the rise is mostly not new content: the
+    /// same context counted again, most likely by another provider. Seen when
+    /// no router log is available to name it.
+    Recount,
+}
+
+/// One upstream call from a router's request log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Leg {
+    /// The model the router sent the call to.
+    pub model: ModelId,
+    /// Uncached input.
+    pub input: TokenCount,
+    /// Read from cache.
+    pub cache_read: TokenCount,
+    /// Written to cache.
+    pub cache_write: TokenCount,
+}
+
+/// Fill each turn's routed model from router legs and explain the jumps
+/// again. A leg matches a turn when all three input counts are equal; a leg
+/// reporting the turn's own (router-facing) model is the router's own row and
+/// names nothing.
+pub fn route(s: &mut Session, legs: &[Leg]) {
+    let mut by: HashMap<(u64, u64, u64), Vec<&ModelId>> = HashMap::new();
+    for l in legs {
+        by.entry((l.input.get(), l.cache_read.get(), l.cache_write.get()))
+            .or_default()
+            .push(&l.model);
+    }
+    for t in &mut s.turns {
+        let k = (
+            t.usage.input.get(),
+            t.usage.cache_read.get(),
+            t.usage.cache_write.get(),
+        );
+        t.routed = by
+            .get(&k)
+            .and_then(|ms| ms.iter().find(|m| ***m != t.model))
+            .map(|m| (*m).clone());
+    }
+    explain(s);
+}
+
+/// Set `why` on every turn that rose by `SPIKE_MIN` or more.
+fn explain(s: &mut Session) {
+    let min = i64::try_from(SPIKE_MIN).unwrap_or(i64::MAX);
+    let mut before: Option<ModelId> = None;
+    for t in &mut s.turns {
+        let model = t.routed.clone().unwrap_or_else(|| t.model.clone());
+        t.why = if t.idx == 0 || t.reset || t.delta < min {
+            None
+        } else if t.routed.is_some() && before.as_ref().is_some_and(|b| *b != model) {
+            Some(Why::Switch {
+                from: before.clone(),
+                to: model.clone(),
+            })
+        } else if t.cold && t.unattributed.saturating_mul(2) > t.delta {
+            Some(Why::Recount)
+        } else {
+            Some(Why::Content)
+        };
+        before = Some(model);
+    }
 }
 
 /// One tool call and its result.
@@ -837,6 +928,13 @@ impl<'a> Builder<'a> {
     fn assistant(&mut self, o: &Value, ts: Option<&IsoTimestamp>, at: u64) {
         let ts = ts.cloned();
         let Some(m) = o.get("message") else { return };
+        // Claude Code writes `<synthetic>` messages for API errors and
+        // interruptions. No model was called and their usage is all zero, so
+        // as turns they would read as a reset to an empty context.
+        if m.get("model").and_then(Value::as_str) == Some("<synthetic>") {
+            self.last_msg = None;
+            return;
+        }
         let mid = m
             .get("id")
             .and_then(Value::as_str)
@@ -867,7 +965,7 @@ impl<'a> Builder<'a> {
                 idx,
                 ts: ts.clone(),
                 model,
-                usage: Usage::default(),
+                usage: TurnUsage::default(),
                 context: TokenCount::ZERO,
                 delta: 0,
                 reset: false,
@@ -877,6 +975,9 @@ impl<'a> Builder<'a> {
                 stop: None,
                 inflow,
                 unattributed: 0,
+                cold: false,
+                routed: None,
+                why: None,
             });
             idx
         };
@@ -891,14 +992,14 @@ impl<'a> Builder<'a> {
         }
         if let Some(u) = m.get("usage") {
             let g = |k: &str| TokenCount::new(u.get(k).and_then(Value::as_u64).unwrap_or(0));
-            let nu = Usage {
+            let nu = TurnUsage {
                 input: g("input_tokens"),
                 cache_read: g("cache_read_input_tokens"),
                 cache_write: g("cache_creation_input_tokens"),
                 output: g("output_tokens"),
             };
             // Repeated once per content block; output can grow while streaming.
-            turn.usage = Usage {
+            turn.usage = TurnUsage {
                 output: nu.output.max(turn.usage.output),
                 ..nu
             };
@@ -1115,6 +1216,7 @@ impl<'a> Builder<'a> {
         }
         self.add_outputs();
         self.deltas();
+        explain(&mut self.s);
         self.compose();
         self.time();
         self.discovery();
@@ -1161,6 +1263,9 @@ impl<'a> Builder<'a> {
             } else {
                 t.delta - signed(sum, TokenCount::ZERO)
             };
+            t.cold = t.idx > 0
+                && prev.get() > COLD_MIN
+                && t.usage.cache_read.get().saturating_mul(20) < t.context.get();
             if t.context > TokenCount::ZERO {
                 prev = t.context;
             }
@@ -1647,8 +1752,14 @@ pub struct SessionCache {
 }
 
 impl SessionCache {
-    /// Parse or reuse.
-    pub fn get(&self, file: &Path, names: &Names, main: bool) -> Option<Arc<Session>> {
+    /// Parse or reuse. `enrich` runs once on a fresh parse (router legs).
+    pub fn get(
+        &self,
+        file: &Path,
+        names: &Names,
+        main: bool,
+        enrich: &dyn Fn(&mut Session),
+    ) -> Option<Arc<Session>> {
         let md = fs::metadata(file).ok()?;
         let key = (md.modified().ok()?, md.len());
         if let Ok(mut m) = self.map.lock()
@@ -1659,7 +1770,9 @@ impl SessionCache {
             m.push(hit);
             return Some(s);
         }
-        let s = Arc::new(parse(file, names, main)?);
+        let mut parsed = parse(file, names, main)?;
+        enrich(&mut parsed);
+        let s = Arc::new(parsed);
         if let Ok(mut m) = self.map.lock() {
             m.retain(|(p, _, _)| p != file);
             m.push((file.to_path_buf(), key, Arc::clone(&s)));
@@ -1683,9 +1796,11 @@ mod tests {
     }
 
     fn write(lines: &[&str]) -> PathBuf {
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let dir = std::env::temp_dir().join(format!("sv-session-{}", std::process::id()));
         let _ = fs::create_dir_all(&dir);
-        let p = dir.join(format!("abcdef12-{}.jsonl", lines.len()));
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let p = dir.join(format!("abcdef12-{n}.jsonl"));
         if let Ok(mut f) = File::create(&p) {
             for l in lines {
                 let _ = writeln!(f, "{l}");
@@ -1734,6 +1849,71 @@ mod tests {
         let detail = s.calls.first().and_then(|c| call_detail(&s, &c.id, 100));
         assert_eq!(detail.as_ref().map(|d| d.truncated), Some(true));
         assert_eq!(s.task, "deploy the app please");
+        let _ = fs::remove_file(&p);
+    }
+
+    #[test]
+    fn synthetic_messages_are_not_turns() {
+        let p = write(&[
+            r#"{"type":"assistant","timestamp":"2026-12-01T10:00:00Z","message":{"id":"a","model":"claude-x","usage":{"input_tokens":100000},"content":[]}}"#,
+            r#"{"type":"assistant","timestamp":"2026-12-01T10:00:30Z","message":{"id":"s","model":"<synthetic>","usage":{"input_tokens":0},"content":[{"type":"text","text":"API Error"}]}}"#,
+            r#"{"type":"assistant","timestamp":"2026-12-01T10:01:00Z","message":{"id":"b","model":"claude-x","usage":{"input_tokens":101000},"content":[]}}"#,
+        ]);
+        let s = parse(&p, &names(), true);
+        let Some(s) = s else {
+            return assert!(s.is_some());
+        };
+        assert_eq!(s.turns.len(), 2);
+        assert_eq!(s.metrics.resets, 0);
+        assert_eq!(s.turns.get(1).map(|t| t.delta), Some(1_000));
+        let _ = fs::remove_file(&p);
+    }
+
+    #[test]
+    fn router_switch_explains_a_cold_jump() {
+        let p = write(&[
+            r#"{"type":"assistant","timestamp":"2026-12-01T10:00:00Z","message":{"id":"a","model":"auto","usage":{"input_tokens":1000,"cache_read_input_tokens":99000},"content":[]}}"#,
+            r#"{"type":"assistant","timestamp":"2026-12-01T10:01:00Z","message":{"id":"b","model":"auto","usage":{"input_tokens":115000,"cache_read_input_tokens":64},"content":[]}}"#,
+        ]);
+        let s = parse(&p, &names(), true);
+        let Some(mut s) = s else {
+            return assert!(s.is_some());
+        };
+        assert!(s.turns.get(1).is_some_and(|t| t.cold));
+        assert_eq!(
+            s.turns.get(1).and_then(|t| t.why.clone()),
+            Some(Why::Recount)
+        );
+        let leg = |m: &str, i: u64, r: u64| Leg {
+            model: ModelId::parse(m).unwrap_or_else(|_| ModelId::unknown()),
+            input: TokenCount::new(i),
+            cache_read: TokenCount::new(r),
+            cache_write: TokenCount::ZERO,
+        };
+        route(
+            &mut s,
+            &[
+                leg("auto", 1000, 99000),
+                leg("ollama/deepseek", 1000, 99000),
+                leg("auto", 115_000, 64),
+                leg("zai/glm", 115_000, 64),
+            ],
+        );
+        assert_eq!(
+            s.turns
+                .first()
+                .and_then(|t| t.routed.as_ref())
+                .map(ModelId::as_str),
+            Some("ollama/deepseek")
+        );
+        let why = s.turns.get(1).and_then(|t| t.why.clone());
+        let switch = |f: &str, t: &str| {
+            Some(Why::Switch {
+                from: ModelId::parse(f).ok(),
+                to: ModelId::parse(t).unwrap_or_else(|_| ModelId::unknown()),
+            })
+        };
+        assert_eq!(why, switch("ollama/deepseek", "zai/glm"));
         let _ = fs::remove_file(&p);
     }
 

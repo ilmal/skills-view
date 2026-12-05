@@ -1,0 +1,2555 @@
+{
+  "$defs": {
+    "Band": {
+      "additionalProperties": false,
+      "description": "One band of the context at a turn.",
+      "properties": {
+        "cat": {
+          "$ref": "#/$defs/Category",
+          "description": "Category."
+        },
+        "tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Estimated tokens currently in context."
+        }
+      },
+      "required": [
+        "cat",
+        "tokens"
+      ],
+      "type": "object"
+    },
+    "Call": {
+      "additionalProperties": false,
+      "description": "One tool call and its result.",
+      "properties": {
+        "category": {
+          "$ref": "#/$defs/Category",
+          "description": "Context band its result counts toward."
+        },
+        "duration_ms": {
+          "description": "`finished - started`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "error": {
+          "description": "The result was an error.",
+          "type": "boolean"
+        },
+        "finished": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When its result arrived."
+        },
+        "id": {
+          "$ref": "#/$defs/CallId",
+          "description": "The tool-use id."
+        },
+        "input_tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Estimated tokens of the input."
+        },
+        "kind": {
+          "$ref": "#/$defs/ToolKind",
+          "description": "Tool group."
+        },
+        "knowledge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Knowledge"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What knowledge it gathered, if it gathered any."
+        },
+        "result_tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Estimated tokens of the result."
+        },
+        "skill": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The skill it invoked or read inside."
+        },
+        "started": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the call was written."
+        },
+        "subagent": {
+          "description": "For `Task`/`Agent`: the subagent's id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "description": "The main argument (path, command, pattern, …), shortened.",
+          "type": "string"
+        },
+        "tool": {
+          "description": "Tool name.",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The turn that made it.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "turn",
+        "tool",
+        "kind",
+        "target",
+        "input_tokens",
+        "result_tokens",
+        "error",
+        "started",
+        "finished",
+        "duration_ms",
+        "knowledge",
+        "skill",
+        "subagent",
+        "category"
+      ],
+      "type": "object"
+    },
+    "CallDetail": {
+      "additionalProperties": false,
+      "description": "A call's full input and result, read back from disk.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CallId",
+          "description": "The call."
+        },
+        "input": {
+          "description": "The input, as the model wrote it."
+        },
+        "result": {
+          "description": "The result as text (images shown as `[image]`), possibly cut.",
+          "type": "string"
+        },
+        "tool": {
+          "description": "Tool name.",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "The result was longer than `max_chars` and was cut.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "tool",
+        "input",
+        "result",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "CallId": {
+      "type": "string",
+      "x-brand": "CallId"
+    },
+    "CallKind": {
+      "description": "What a call fetched (`mcp::tool` when an MCP tool, `other` otherwise).",
+      "oneOf": [
+        {
+          "const": "skill",
+          "description": "Skill tool invocation.",
+          "type": "string"
+        },
+        {
+          "const": "read",
+          "description": "File read.",
+          "type": "string"
+        },
+        {
+          "const": "search",
+          "description": "Grep / Glob search.",
+          "type": "string"
+        },
+        {
+          "const": "bash",
+          "description": "Bash command.",
+          "type": "string"
+        },
+        {
+          "const": "task",
+          "description": "`Task` / `Agent` subagent launch.",
+          "type": "string"
+        },
+        {
+          "const": "web",
+          "description": "`WebFetch` / `WebSearch`.",
+          "type": "string"
+        },
+        {
+          "const": "plan",
+          "description": "Plan-mode tools.",
+          "type": "string"
+        },
+        {
+          "const": "ask",
+          "description": "`AskUserQuestion`.",
+          "type": "string"
+        },
+        {
+          "const": "edit",
+          "description": "`Edit` / `Write` / `NotebookEdit`.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Anything else.",
+          "type": "string"
+        }
+      ]
+    },
+    "Category": {
+      "description": "A context category, for composition bands.",
+      "oneOf": [
+        {
+          "const": "prompt",
+          "description": "User prompts.",
+          "type": "string"
+        },
+        {
+          "const": "injected",
+          "description": "Reminders, attachments, hook output injected by Claude Code.",
+          "type": "string"
+        },
+        {
+          "const": "output",
+          "description": "The model's own earlier text and tool inputs.",
+          "type": "string"
+        },
+        {
+          "const": "summary",
+          "description": "A compaction summary (context after a reset).",
+          "type": "string"
+        },
+        {
+          "const": "skills",
+          "description": "Skill files and `Skill` tool results.",
+          "type": "string"
+        },
+        {
+          "const": "memory",
+          "description": "Memory files.",
+          "type": "string"
+        },
+        {
+          "const": "read",
+          "description": "Other `Read` results.",
+          "type": "string"
+        },
+        {
+          "const": "search",
+          "description": "Search results.",
+          "type": "string"
+        },
+        {
+          "const": "shell",
+          "description": "Shell output.",
+          "type": "string"
+        },
+        {
+          "const": "edit",
+          "description": "Edit confirmations.",
+          "type": "string"
+        },
+        {
+          "const": "web",
+          "description": "Web results.",
+          "type": "string"
+        },
+        {
+          "const": "mcp",
+          "description": "MCP results.",
+          "type": "string"
+        },
+        {
+          "const": "agent",
+          "description": "Subagent reports.",
+          "type": "string"
+        },
+        {
+          "const": "plan",
+          "description": "Plan and todo tools.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Other tool results.",
+          "type": "string"
+        }
+      ]
+    },
+    "CharCount": {
+      "minimum": 0,
+      "type": "integer",
+      "x-brand": "CharCount"
+    },
+    "Composition": {
+      "additionalProperties": false,
+      "description": "What the context was made of at one turn.",
+      "properties": {
+        "bands": {
+          "description": "Estimated bands, largest first.",
+          "items": {
+            "$ref": "#/$defs/Band"
+          },
+          "type": "array"
+        },
+        "base": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "System prompt, tools and listing: the context before anything happened."
+        },
+        "context": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Real context size."
+        },
+        "turn": {
+          "description": "The turn.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unattributed": {
+          "description": "`context - base - bands`.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turn",
+        "context",
+        "base",
+        "bands",
+        "unattributed"
+      ],
+      "type": "object"
+    },
+    "Context": {
+      "additionalProperties": false,
+      "description": "`/api/context`.",
+      "properties": {
+        "budget_tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "The listing budget."
+        },
+        "count": {
+          "description": "Number of always-on skills.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dropped_if_enforced": {
+          "description": "Least-used descriptions that would be cut if the budget were enforced.",
+          "items": {
+            "$ref": "#/$defs/SkillName"
+          },
+          "type": "array"
+        },
+        "entries": {
+          "description": "Longest description first.",
+          "items": {
+            "$ref": "#/$defs/ContextEntry"
+          },
+          "type": "array"
+        },
+        "generated_at": {
+          "$ref": "#/$defs/IsoTimestamp",
+          "description": "When this response was built."
+        },
+        "overflow": {
+          "description": "Over budget.",
+          "type": "boolean"
+        },
+        "total_chars": {
+          "$ref": "#/$defs/CharCount",
+          "description": "All descriptions' characters."
+        },
+        "total_tokens_est": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "All descriptions' estimated tokens."
+        }
+      },
+      "required": [
+        "budget_tokens",
+        "entries",
+        "count",
+        "total_chars",
+        "total_tokens_est",
+        "overflow",
+        "dropped_if_enforced",
+        "generated_at"
+      ],
+      "type": "object"
+    },
+    "ContextEntry": {
+      "additionalProperties": false,
+      "description": "One always-on description and its listing cost.",
+      "properties": {
+        "chars": {
+          "$ref": "#/$defs/CharCount",
+          "description": "Description length."
+        },
+        "description": {
+          "description": "Description.",
+          "type": "string"
+        },
+        "name": {
+          "$ref": "#/$defs/SkillName",
+          "description": "Skill."
+        },
+        "tokens_est": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Estimated tokens."
+        },
+        "visibility": {
+          "$ref": "#/$defs/Visibility",
+          "description": "Baby-mode visibility."
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "chars",
+        "tokens_est",
+        "visibility"
+      ],
+      "type": "object"
+    },
+    "Discovery": {
+      "additionalProperties": false,
+      "description": "How the session reached skills.",
+      "properties": {
+        "calls_before_first_skill": {
+          "description": "Tool calls before the first skill touch.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ms_before_first_skill": {
+          "description": "Milliseconds from the first prompt to the first skill touch.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "searches_before_first_skill": {
+          "description": "Of those, searches and shell commands: looking around.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "touched": {
+          "description": "Every skill touched, in order.",
+          "items": {
+            "$ref": "#/$defs/SkillTouch"
+          },
+          "type": "array"
+        },
+        "turns_before_first_skill": {
+          "description": "Turns before the first skill was touched (`None`: never).",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "turns_before_first_skill",
+        "ms_before_first_skill",
+        "calls_before_first_skill",
+        "searches_before_first_skill",
+        "touched"
+      ],
+      "type": "object"
+    },
+    "DomainName": {
+      "type": "string",
+      "x-brand": "DomainName"
+    },
+    "FileName": {
+      "type": "string",
+      "x-brand": "FileName"
+    },
+    "Fleet": {
+      "additionalProperties": false,
+      "description": "Sessions in the usage log from other machines: the skill events are known,\nthe transcript (and so the full ledger) is not on this host.",
+      "properties": {
+        "local": {
+          "$ref": "#/$defs/UseCount",
+          "description": "Sessions on this host's transcripts (the rest are thin cards)."
+        },
+        "sessions": {
+          "$ref": "#/$defs/UseCount",
+          "description": "Distinct sessions seen in the log over the window."
+        }
+      },
+      "required": [
+        "sessions",
+        "local"
+      ],
+      "type": "object"
+    },
+    "GrowthPoint": {
+      "additionalProperties": false,
+      "description": "One model call as the gateway saw it.",
+      "properties": {
+        "dt": {
+          "$ref": "#/$defs/Seconds",
+          "description": "Seconds since start."
+        },
+        "input": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Context the model saw: `input_tokens + cache_read + cache_write`.\n(`input_tokens` alone is only the uncached slice and is never plotted.)"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId",
+          "description": "Model."
+        },
+        "output": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Output tokens."
+        }
+      },
+      "required": [
+        "dt",
+        "input",
+        "output",
+        "model"
+      ],
+      "type": "object"
+    },
+    "HostName": {
+      "type": "string",
+      "x-brand": "HostName"
+    },
+    "Inflow": {
+      "description": "What a turn's context rise is made of.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A tool result.",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/CallId",
+              "description": "The call."
+            },
+            "source": {
+              "const": "call",
+              "type": "string"
+            },
+            "tokens": {
+              "$ref": "#/$defs/TokenCount",
+              "description": "Estimated tokens."
+            }
+          },
+          "required": [
+            "source",
+            "id",
+            "tokens"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An injection.",
+          "properties": {
+            "idx": {
+              "description": "Index into `injections`.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "source": {
+              "const": "injection",
+              "type": "string"
+            },
+            "tokens": {
+              "$ref": "#/$defs/TokenCount",
+              "description": "Estimated tokens."
+            }
+          },
+          "required": [
+            "source",
+            "idx",
+            "tokens"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The previous turn's own output, now part of the context.",
+          "properties": {
+            "source": {
+              "const": "output",
+              "type": "string"
+            },
+            "tokens": {
+              "$ref": "#/$defs/TokenCount",
+              "description": "Estimated tokens."
+            },
+            "turn": {
+              "description": "The turn.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "source",
+            "turn",
+            "tokens"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Injection": {
+      "additionalProperties": false,
+      "description": "Context that entered without a tool.",
+      "properties": {
+        "before_turn": {
+          "description": "The first turn that saw it.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idx": {
+          "description": "Position in `injections`.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/InjectionKind",
+          "description": "What it is."
+        },
+        "label": {
+          "description": "A short label (first words, or the hook name).",
+          "type": "string"
+        },
+        "tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Estimated tokens."
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it was written."
+        }
+      },
+      "required": [
+        "idx",
+        "ts",
+        "kind",
+        "label",
+        "tokens",
+        "before_turn"
+      ],
+      "type": "object"
+    },
+    "InjectionKind": {
+      "description": "Context that entered without a tool call.",
+      "oneOf": [
+        {
+          "const": "prompt",
+          "description": "Something the user typed.",
+          "type": "string"
+        },
+        {
+          "const": "reminder",
+          "description": "A `<system-reminder>` or other meta text.",
+          "type": "string"
+        },
+        {
+          "const": "attachment",
+          "description": "An attachment line (hook output, file mention, …).",
+          "type": "string"
+        },
+        {
+          "const": "summary",
+          "description": "A compaction summary.",
+          "type": "string"
+        }
+      ]
+    },
+    "IsoDate": {
+      "type": "string",
+      "x-brand": "IsoDate"
+    },
+    "IsoTimestamp": {
+      "type": "string",
+      "x-brand": "IsoTimestamp"
+    },
+    "Kind": {
+      "description": "`metadata.kind`, or `unset` when a skill does not declare one.",
+      "oneOf": [
+        {
+          "const": "skill",
+          "description": "A task Claude runs end to end.",
+          "type": "string"
+        },
+        {
+          "const": "runbook",
+          "description": "Diagnose or fix a known problem shape.",
+          "type": "string"
+        },
+        {
+          "const": "gotcha",
+          "description": "Project-specific traps.",
+          "type": "string"
+        },
+        {
+          "const": "guide",
+          "description": "Practice that applies across projects.",
+          "type": "string"
+        },
+        {
+          "const": "map",
+          "description": "How a system, machine or repo is wired.",
+          "type": "string"
+        },
+        {
+          "const": "reference",
+          "description": "A domain knowledge base.",
+          "type": "string"
+        },
+        {
+          "const": "unset",
+          "description": "No kind declared.",
+          "type": "string"
+        }
+      ]
+    },
+    "Knowledge": {
+      "additionalProperties": false,
+      "description": "One knowledge-gathering call: what was looked at.",
+      "properties": {
+        "origin": {
+          "$ref": "#/$defs/Origin",
+          "description": "Where it came from."
+        },
+        "source": {
+          "description": "The path, URL, pattern, command or tool name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin",
+        "source"
+      ],
+      "type": "object"
+    },
+    "Lane": {
+      "description": "A lane in the time view.",
+      "oneOf": [
+        {
+          "const": "model",
+          "description": "The model generating.",
+          "type": "string"
+        },
+        {
+          "const": "tool",
+          "description": "A tool running.",
+          "type": "string"
+        },
+        {
+          "const": "user",
+          "description": "Waiting for the user.",
+          "type": "string"
+        },
+        {
+          "const": "idle",
+          "description": "A gap longer than the idle cap.",
+          "type": "string"
+        }
+      ]
+    },
+    "LedgerCall": {
+      "additionalProperties": false,
+      "description": "One tool call inside a turn, with its result's estimated size.",
+      "properties": {
+        "err": {
+          "default": false,
+          "description": "The call errored.",
+          "type": "boolean"
+        },
+        "est_in": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Result text chars ÷ 4 (images flat ~1,400)."
+        },
+        "kind": {
+          "$ref": "#/$defs/CallKind",
+          "description": "Normalized kind."
+        },
+        "sub": {
+          "default": null,
+          "description": "Launched this subagent (its `agent-<id>` suffix, for click-through).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "description": "File path, command, url, pattern… (trimmable, may be empty).",
+          "type": "string"
+        },
+        "tool": {
+          "description": "Tool name as the transcript spells it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "kind",
+        "target",
+        "est_in",
+        "err",
+        "sub"
+      ],
+      "type": "object"
+    },
+    "LedgerTurn": {
+      "additionalProperties": false,
+      "description": "One assistant turn: generated text + its tool calls, with the observed\ncontext change around it.",
+      "properties": {
+        "calls": {
+          "description": "Tool calls in order.",
+          "items": {
+            "$ref": "#/$defs/LedgerCall"
+          },
+          "type": "array"
+        },
+        "delta": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "`post - pre`."
+        },
+        "dt": {
+          "$ref": "#/$defs/Seconds",
+          "description": "Seconds since session start."
+        },
+        "gen_out": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Generated text chars ÷ 4."
+        },
+        "i": {
+          "description": "Turn number from 0.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "post": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Context on the first gateway call at/after `dt`."
+        },
+        "pre": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Context before this turn's calls (last gateway call at/before `dt`)."
+        },
+        "reset": {
+          "default": false,
+          "description": "Context shrank >20%: compaction or /clear.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "i",
+        "dt",
+        "gen_out",
+        "calls",
+        "pre",
+        "post",
+        "delta",
+        "reset"
+      ],
+      "type": "object"
+    },
+    "LineCount": {
+      "minimum": 0,
+      "type": "integer",
+      "x-brand": "LineCount"
+    },
+    "Meta": {
+      "additionalProperties": false,
+      "description": "`/api/meta`.",
+      "properties": {
+        "budget_tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "The listing budget."
+        },
+        "generated_at": {
+          "$ref": "#/$defs/IsoTimestamp",
+          "description": "When this response was built."
+        },
+        "usage_first": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "First usage row's time."
+        },
+        "usage_last": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Last usage row's time."
+        },
+        "usage_rows": {
+          "description": "Rows in the usage log.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "generated_at",
+        "usage_rows",
+        "usage_first",
+        "usage_last",
+        "budget_tokens"
+      ],
+      "type": "object"
+    },
+    "Metrics": {
+      "additionalProperties": false,
+      "description": "Deterministic metrics over a session.",
+      "properties": {
+        "discovery": {
+          "$ref": "#/$defs/Discovery",
+          "description": "How skills were reached."
+        },
+        "first_context": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Context of the first turn: system, tools, listing, first prompt."
+        },
+        "output_tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Summed output tokens."
+        },
+        "peak_context": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Largest context any turn saw."
+        },
+        "resets": {
+          "description": "Turns with a reset.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "result_tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Summed result tokens of all calls."
+        },
+        "spikes": {
+          "description": "Turns whose context rose by at least `SPIKE_MIN`, largest first.",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "time": {
+          "$ref": "#/$defs/TimeBreakdown",
+          "description": "Where time went."
+        }
+      },
+      "required": [
+        "peak_context",
+        "first_context",
+        "resets",
+        "spikes",
+        "time",
+        "discovery",
+        "output_tokens",
+        "result_tokens"
+      ],
+      "type": "object"
+    },
+    "ModelId": {
+      "type": "string",
+      "x-brand": "ModelId"
+    },
+    "Origin": {
+      "description": "Where gathered knowledge came from.",
+      "oneOf": [
+        {
+          "const": "skills_repo",
+          "description": "A file in the skills repo, or the `Skill` tool.",
+          "type": "string"
+        },
+        {
+          "const": "memory",
+          "description": "A Claude Code memory file.",
+          "type": "string"
+        },
+        {
+          "const": "project",
+          "description": "Any other file or search on disk.",
+          "type": "string"
+        },
+        {
+          "const": "web",
+          "description": "The web.",
+          "type": "string"
+        },
+        {
+          "const": "mcp",
+          "description": "An MCP server.",
+          "type": "string"
+        },
+        {
+          "const": "shell",
+          "description": "Shell command output.",
+          "type": "string"
+        },
+        {
+          "const": "subagent",
+          "description": "A subagent's report.",
+          "type": "string"
+        }
+      ]
+    },
+    "RelPath": {
+      "type": "string",
+      "x-brand": "RelPath"
+    },
+    "Seconds": {
+      "minimum": 0,
+      "type": "integer",
+      "x-brand": "Seconds"
+    },
+    "Session": {
+      "additionalProperties": false,
+      "description": "One transcript, fully parsed.",
+      "properties": {
+        "calls": {
+          "description": "Every tool call.",
+          "items": {
+            "$ref": "#/$defs/Call"
+          },
+          "type": "array"
+        },
+        "composition": {
+          "description": "Context composition per turn.",
+          "items": {
+            "$ref": "#/$defs/Composition"
+          },
+          "type": "array"
+        },
+        "ended": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Last timestamp."
+        },
+        "id": {
+          "$ref": "#/$defs/ShortSessionId",
+          "description": "Short id."
+        },
+        "injections": {
+          "description": "Context that entered without a tool.",
+          "items": {
+            "$ref": "#/$defs/Injection"
+          },
+          "type": "array"
+        },
+        "metrics": {
+          "$ref": "#/$defs/Metrics",
+          "description": "Metrics."
+        },
+        "models": {
+          "description": "Models that answered, in order of first use.",
+          "items": {
+            "$ref": "#/$defs/ModelId"
+          },
+          "type": "array"
+        },
+        "project": {
+          "description": "The project folder name.",
+          "type": "string"
+        },
+        "spans": {
+          "description": "Time intervals for the lanes view.",
+          "items": {
+            "$ref": "#/$defs/Span"
+          },
+          "type": "array"
+        },
+        "started": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "First timestamp."
+        },
+        "stem": {
+          "description": "The transcript's file stem (full session id, or `agent-<id>`).",
+          "type": "string"
+        },
+        "subagents": {
+          "description": "Subagents started.",
+          "items": {
+            "$ref": "#/$defs/SubagentRef"
+          },
+          "type": "array"
+        },
+        "task": {
+          "description": "First user prompt.",
+          "type": "string"
+        },
+        "turns": {
+          "description": "Every model call.",
+          "items": {
+            "$ref": "#/$defs/Turn"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "stem",
+        "project",
+        "task",
+        "started",
+        "ended",
+        "models",
+        "turns",
+        "calls",
+        "injections",
+        "subagents",
+        "composition",
+        "spans",
+        "metrics"
+      ],
+      "type": "object"
+    },
+    "SessionSummary": {
+      "additionalProperties": false,
+      "description": "A session in a list: enough to choose one and to compare many.",
+      "properties": {
+        "active_ms": {
+          "description": "Active time: model + tools.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "calls": {
+          "description": "Tool calls.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ended": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Last timestamp."
+        },
+        "first_context": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Context of the first turn."
+        },
+        "id": {
+          "$ref": "#/$defs/ShortSessionId",
+          "description": "Short id."
+        },
+        "models": {
+          "description": "Models used.",
+          "items": {
+            "$ref": "#/$defs/ModelId"
+          },
+          "type": "array"
+        },
+        "output_tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Summed output tokens."
+        },
+        "peak_context": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Largest context."
+        },
+        "project": {
+          "description": "Project folder.",
+          "type": "string"
+        },
+        "resets": {
+          "description": "Resets.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "skills": {
+          "description": "Skills touched, in order.",
+          "items": {
+            "$ref": "#/$defs/SkillName"
+          },
+          "type": "array"
+        },
+        "spikes": {
+          "description": "Spikes.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "started": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "First timestamp."
+        },
+        "subagents": {
+          "description": "Subagents started.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "task": {
+          "description": "First prompt.",
+          "type": "string"
+        },
+        "turns": {
+          "description": "Model calls.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "turns_before_first_skill": {
+          "description": "Turns before the first skill touch.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "wall_ms": {
+          "description": "Wall time.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "project",
+        "task",
+        "started",
+        "ended",
+        "models",
+        "turns",
+        "calls",
+        "subagents",
+        "peak_context",
+        "first_context",
+        "resets",
+        "spikes",
+        "wall_ms",
+        "active_ms",
+        "turns_before_first_skill",
+        "skills",
+        "output_tokens"
+      ],
+      "type": "object"
+    },
+    "ShortSessionId": {
+      "type": "string",
+      "x-brand": "ShortSessionId"
+    },
+    "Skill": {
+      "additionalProperties": false,
+      "description": "One skill.",
+      "properties": {
+        "created": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`created:`."
+        },
+        "desc_chars": {
+          "$ref": "#/$defs/CharCount",
+          "description": "Description length."
+        },
+        "description": {
+          "description": "Frontmatter description.",
+          "type": "string"
+        },
+        "domain": {
+          "$ref": "#/$defs/DomainName",
+          "description": "Library domain, or Core."
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind",
+          "description": "Declared kind."
+        },
+        "lines": {
+          "$ref": "#/$defs/LineCount",
+          "description": "Body length."
+        },
+        "name": {
+          "$ref": "#/$defs/SkillName",
+          "description": "Folder name."
+        },
+        "path": {
+          "$ref": "#/$defs/RelPath",
+          "description": "`SKILL.md` path in the repo."
+        },
+        "references": {
+          "description": "Files under `references/`.",
+          "items": {
+            "$ref": "#/$defs/FileName"
+          },
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/Status",
+          "description": "Declared status."
+        },
+        "tier": {
+          "$ref": "#/$defs/Tier",
+          "description": "Always-on or library."
+        },
+        "updated": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`updated:`."
+        },
+        "usage": {
+          "$ref": "#/$defs/SkillUsage",
+          "description": "Logged uses."
+        },
+        "visibility": {
+          "$ref": "#/$defs/Visibility",
+          "description": "Baby-mode visibility."
+        },
+        "xrefs": {
+          "description": "Other skills this body names in backticks.",
+          "items": {
+            "$ref": "#/$defs/SkillName"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "status",
+        "tier",
+        "domain",
+        "path",
+        "description",
+        "desc_chars",
+        "created",
+        "updated",
+        "lines",
+        "references",
+        "xrefs",
+        "usage",
+        "visibility"
+      ],
+      "type": "object"
+    },
+    "SkillName": {
+      "type": "string",
+      "x-brand": "SkillName"
+    },
+    "SkillTouch": {
+      "additionalProperties": false,
+      "description": "One skill reached in the session.",
+      "properties": {
+        "files": {
+          "description": "Files read inside it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "first_turn": {
+          "description": "First turn that touched it.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "invoked": {
+          "description": "Invoked with the `Skill` tool.",
+          "type": "boolean"
+        },
+        "skill": {
+          "$ref": "#/$defs/SkillName",
+          "description": "The skill."
+        },
+        "tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Estimated tokens it added."
+        }
+      },
+      "required": [
+        "skill",
+        "first_turn",
+        "invoked",
+        "files",
+        "tokens"
+      ],
+      "type": "object"
+    },
+    "SkillUsage": {
+      "additionalProperties": false,
+      "description": "Logged uses of one skill.",
+      "properties": {
+        "hosts": {
+          "additionalProperties": {
+            "$ref": "#/$defs/UseCount"
+          },
+          "description": "Uses per machine.",
+          "type": "object"
+        },
+        "invocations": {
+          "$ref": "#/$defs/UseCount",
+          "description": "Skill tool calls."
+        },
+        "last": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Most recent use."
+        },
+        "reads": {
+          "$ref": "#/$defs/UseCount",
+          "description": "Library SKILL.md reads."
+        },
+        "total": {
+          "$ref": "#/$defs/UseCount",
+          "description": "All uses."
+        }
+      },
+      "required": [
+        "total",
+        "invocations",
+        "reads",
+        "hosts",
+        "last"
+      ],
+      "type": "object"
+    },
+    "SkillWeight": {
+      "additionalProperties": false,
+      "description": "Estimated weight of a skill when read.",
+      "properties": {
+        "est": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "SKILL.md + the references actually read, bytes ÷ 4."
+        },
+        "path": {
+          "$ref": "#/$defs/RelPath",
+          "description": "SKILL.md path."
+        },
+        "refs": {
+          "$ref": "#/$defs/TokenCount",
+          "default": 0,
+          "description": "The references actually read, bytes ÷ 4."
+        },
+        "skillmd": {
+          "$ref": "#/$defs/TokenCount",
+          "default": 0,
+          "description": "SKILL.md alone, bytes ÷ 4."
+        }
+      },
+      "required": [
+        "est",
+        "skillmd",
+        "refs",
+        "path"
+      ],
+      "type": "object"
+    },
+    "Skills": {
+      "additionalProperties": false,
+      "description": "`/api/skills`.",
+      "properties": {
+        "generated_at": {
+          "$ref": "#/$defs/IsoTimestamp",
+          "description": "When this response was built."
+        },
+        "skills": {
+          "description": "Most-used first, then by name.",
+          "items": {
+            "$ref": "#/$defs/Skill"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "skills",
+        "generated_at"
+      ],
+      "type": "object"
+    },
+    "Span": {
+      "additionalProperties": false,
+      "description": "One interval of time, relative to session start.",
+      "properties": {
+        "call": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The call it belongs to."
+        },
+        "end_ms": {
+          "description": "End, ms from session start.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lane": {
+          "$ref": "#/$defs/Lane",
+          "description": "Which lane."
+        },
+        "start_ms": {
+          "description": "Start, ms from session start.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "turn": {
+          "description": "The turn it belongs to.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "lane",
+        "start_ms",
+        "end_ms",
+        "turn",
+        "call"
+      ],
+      "type": "object"
+    },
+    "Status": {
+      "description": "`metadata.status`.",
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "In use.",
+          "type": "string"
+        },
+        {
+          "const": "stale",
+          "description": "Kept for search, not trusted.",
+          "type": "string"
+        }
+      ]
+    },
+    "SubMeta": {
+      "additionalProperties": false,
+      "description": "A subagent of this session (from `subagents/agent-*.meta.json`).",
+      "properties": {
+        "agent": {
+          "description": "`agent-<id>` suffix.",
+          "type": "string"
+        },
+        "agent_type": {
+          "description": "The Task/Agent tool that launched it.",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "description": "Its description.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "agent_type",
+        "description"
+      ],
+      "type": "object"
+    },
+    "SubagentRef": {
+      "additionalProperties": false,
+      "description": "A subagent started from this session.",
+      "properties": {
+        "agent": {
+          "description": "Agent id (`agent-<id>.jsonl`).",
+          "type": "string"
+        },
+        "agent_type": {
+          "description": "Agent type.",
+          "type": "string"
+        },
+        "call": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The call that started it."
+        },
+        "description": {
+          "description": "The description it was given.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "call",
+        "agent_type",
+        "description"
+      ],
+      "type": "object"
+    },
+    "Tier": {
+      "description": "Always-on skills are listed in every session; library skills are found via INDEX.md.",
+      "oneOf": [
+        {
+          "const": "always-on",
+          "description": "Listed in every session.",
+          "type": "string"
+        },
+        {
+          "const": "library",
+          "description": "Under `library/<domain>/`.",
+          "type": "string"
+        }
+      ]
+    },
+    "TimeBreakdown": {
+      "additionalProperties": false,
+      "description": "Where the session's time went.",
+      "properties": {
+        "by_tool": {
+          "description": "Per tool, slowest first.",
+          "items": {
+            "$ref": "#/$defs/ToolTime"
+          },
+          "type": "array"
+        },
+        "idle_ms": {
+          "description": "Gaps over the idle cap.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "model_ms": {
+          "description": "The model generating.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tool_ms": {
+          "description": "Tools running (overlap counted once).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "user_ms": {
+          "description": "Waiting on the user (gaps under the idle cap).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wall_ms": {
+          "description": "First to last timestamp.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wall_ms",
+        "model_ms",
+        "tool_ms",
+        "user_ms",
+        "idle_ms",
+        "by_tool"
+      ],
+      "type": "object"
+    },
+    "TokenCount": {
+      "minimum": 0,
+      "type": "integer",
+      "x-brand": "TokenCount"
+    },
+    "ToolKind": {
+      "description": "What a tool does, grouped.",
+      "oneOf": [
+        {
+          "const": "read",
+          "description": "`Read`.",
+          "type": "string"
+        },
+        {
+          "const": "search",
+          "description": "`Grep`, `Glob`, `LS`.",
+          "type": "string"
+        },
+        {
+          "const": "shell",
+          "description": "`Bash` and shell companions.",
+          "type": "string"
+        },
+        {
+          "const": "edit",
+          "description": "`Edit`, `Write`, `NotebookEdit`.",
+          "type": "string"
+        },
+        {
+          "const": "web",
+          "description": "`WebFetch`, `WebSearch`.",
+          "type": "string"
+        },
+        {
+          "const": "skill",
+          "description": "The `Skill` tool.",
+          "type": "string"
+        },
+        {
+          "const": "agent",
+          "description": "`Task` / `Agent`: a subagent.",
+          "type": "string"
+        },
+        {
+          "const": "mcp",
+          "description": "Any `mcp__*` tool.",
+          "type": "string"
+        },
+        {
+          "const": "plan",
+          "description": "Todo and plan tools.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Anything else.",
+          "type": "string"
+        }
+      ]
+    },
+    "ToolTime": {
+      "additionalProperties": false,
+      "description": "Total time per tool.",
+      "properties": {
+        "calls": {
+          "description": "Calls.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "errors": {
+          "description": "Calls that errored.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ms": {
+          "description": "Summed duration.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Summed result tokens."
+        },
+        "tool": {
+          "description": "Tool name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "calls",
+        "ms",
+        "errors",
+        "tokens"
+      ],
+      "type": "object"
+    },
+    "Trace": {
+      "additionalProperties": false,
+      "description": "One session.",
+      "properties": {
+        "events": {
+          "description": "Steps in order.",
+          "items": {
+            "$ref": "#/$defs/TraceEvent"
+          },
+          "type": "array"
+        },
+        "host": {
+          "$ref": "#/$defs/HostName",
+          "description": "Machine the transcripts come from."
+        },
+        "id": {
+          "$ref": "#/$defs/ShortSessionId",
+          "description": "Short session id."
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId",
+          "description": "Model."
+        },
+        "project": {
+          "description": "Claude Code project folder.",
+          "type": "string"
+        },
+        "started": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "First timestamp in the transcript."
+        },
+        "task": {
+          "description": "First user prompt, trimmed.",
+          "type": "string"
+        },
+        "thin": {
+          "default": false,
+          "description": "From the usage log only (another machine; no cn1 transcript).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "task",
+        "host",
+        "model",
+        "started",
+        "project",
+        "events",
+        "thin"
+      ],
+      "type": "object"
+    },
+    "TraceDetail": {
+      "additionalProperties": false,
+      "description": "`/api/trace-detail`.",
+      "properties": {
+        "base_parts": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TokenCount"
+          },
+          "default": {},
+          "description": "The always-on floor split: `listing`, `main_md`, project `memory_md`.",
+          "type": "object"
+        },
+        "base_tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "The always-on listing."
+        },
+        "events": {
+          "description": "Steps.",
+          "items": {
+            "$ref": "#/$defs/TraceEvent"
+          },
+          "type": "array"
+        },
+        "generated_at": {
+          "$ref": "#/$defs/IsoTimestamp",
+          "description": "When this response was built."
+        },
+        "growth": {
+          "description": "Real context size per model call, when a gateway log is configured.",
+          "items": {
+            "$ref": "#/$defs/GrowthPoint"
+          },
+          "type": "array"
+        },
+        "host": {
+          "$ref": "#/$defs/HostName",
+          "description": "Machine."
+        },
+        "id": {
+          "$ref": "#/$defs/ShortSessionId",
+          "description": "Short session id."
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId",
+          "description": "Model."
+        },
+        "orphan_results": {
+          "default": 0,
+          "description": "Tool results with no matching call (scrolled out of the tail).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "skills": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SkillWeight"
+          },
+          "description": "Weight of each touched skill.",
+          "type": "object"
+        },
+        "started": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "First timestamp."
+        },
+        "sub": {
+          "default": null,
+          "description": "Set when this is a subagent's own ledger (`?sub=<agent>`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subs": {
+          "default": [],
+          "description": "Subagents of this session.",
+          "items": {
+            "$ref": "#/$defs/SubMeta"
+          },
+          "type": "array"
+        },
+        "task": {
+          "description": "First user prompt.",
+          "type": "string"
+        },
+        "thin": {
+          "default": false,
+          "description": "From the usage log only (another machine; no transcript here).",
+          "type": "boolean"
+        },
+        "truncated": {
+          "default": false,
+          "description": "Huge transcript: only the tail was ledgered.",
+          "type": "boolean"
+        },
+        "turns": {
+          "default": [],
+          "description": "Full turn ledger: every tool call and its result size.",
+          "items": {
+            "$ref": "#/$defs/LedgerTurn"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "task",
+        "host",
+        "model",
+        "started",
+        "events",
+        "growth",
+        "skills",
+        "base_tokens",
+        "base_parts",
+        "turns",
+        "subs",
+        "sub",
+        "truncated",
+        "orphan_results",
+        "thin",
+        "generated_at"
+      ],
+      "type": "object"
+    },
+    "TraceEvent": {
+      "description": "One step of a session.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A Skill tool call.",
+          "properties": {
+            "dt": {
+              "$ref": "#/$defs/Seconds",
+              "description": "Seconds since start."
+            },
+            "node": {
+              "$ref": "#/$defs/SkillName",
+              "description": "Skill."
+            },
+            "sub": {
+              "description": "Made by a subagent.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "invoke",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "dt",
+            "node",
+            "sub"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A Read of the skill's SKILL.md.",
+          "properties": {
+            "dt": {
+              "$ref": "#/$defs/Seconds",
+              "description": "Seconds since start."
+            },
+            "file": {
+              "$ref": "#/$defs/FileName",
+              "description": "Always `SKILL.md`."
+            },
+            "node": {
+              "$ref": "#/$defs/SkillName",
+              "description": "Skill."
+            },
+            "sub": {
+              "description": "Made by a subagent.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "read",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "dt",
+            "node",
+            "file",
+            "sub"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A Read of any other file in the skill (references/ prefix dropped).",
+          "properties": {
+            "dt": {
+              "$ref": "#/$defs/Seconds",
+              "description": "Seconds since start."
+            },
+            "file": {
+              "$ref": "#/$defs/RelPath",
+              "description": "Path inside the skill."
+            },
+            "node": {
+              "$ref": "#/$defs/SkillName",
+              "description": "Skill."
+            },
+            "sub": {
+              "description": "Made by a subagent.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "ref",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "dt",
+            "node",
+            "file",
+            "sub"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Traces": {
+      "additionalProperties": false,
+      "description": "`/api/traces`.",
+      "properties": {
+        "fleet": {
+          "$ref": "#/$defs/Fleet",
+          "default": {
+            "local": 0,
+            "sessions": 0
+          },
+          "description": "Fleet machines in the usage log."
+        },
+        "generated_at": {
+          "$ref": "#/$defs/IsoTimestamp",
+          "description": "When this response was built."
+        },
+        "source": {
+          "description": "Where they came from.",
+          "type": "string"
+        },
+        "traces": {
+          "description": "Newest first.",
+          "items": {
+            "$ref": "#/$defs/Trace"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "traces",
+        "source",
+        "fleet",
+        "generated_at"
+      ],
+      "type": "object"
+    },
+    "Turn": {
+      "additionalProperties": false,
+      "description": "One assistant message (one model call).",
+      "properties": {
+        "calls": {
+          "description": "Tool calls made in this turn.",
+          "items": {
+            "$ref": "#/$defs/CallId"
+          },
+          "type": "array"
+        },
+        "cold": {
+          "description": "Almost nothing came from cache although the turn before had context:\nthe whole prompt was read fresh (a cache expiry or a new provider).",
+          "type": "boolean"
+        },
+        "context": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "`usage.context()`, the context the model saw."
+        },
+        "delta": {
+          "description": "Change from the previous turn's context.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "idx": {
+          "description": "Position in the session.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "inflow": {
+          "description": "What entered the context since the previous turn, largest first.",
+          "items": {
+            "$ref": "#/$defs/Inflow"
+          },
+          "type": "array"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId",
+          "description": "The model that answered."
+        },
+        "out_text": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Estimated visible text the model wrote."
+        },
+        "out_thinking": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Estimated thinking the model wrote."
+        },
+        "reset": {
+          "description": "A drop of more than 20%: compaction or clearing.",
+          "type": "boolean"
+        },
+        "routed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The upstream model a router actually sent this call to, from the\nrouter's request log. `None` when no log was read or no row matched."
+        },
+        "stop": {
+          "description": "Why the model stopped (`end_turn`, `tool_use`, …).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the message was written."
+        },
+        "unattributed": {
+          "description": "`delta` minus the estimated inflow (estimation error plus unseen parts).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "usage": {
+          "$ref": "#/$defs/TurnUsage",
+          "description": "Reported usage."
+        },
+        "why": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Why"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the context jumped, for turns that rose by 2k or more."
+        }
+      },
+      "required": [
+        "idx",
+        "ts",
+        "model",
+        "usage",
+        "context",
+        "delta",
+        "reset",
+        "out_text",
+        "out_thinking",
+        "calls",
+        "stop",
+        "inflow",
+        "unattributed",
+        "cold",
+        "routed",
+        "why"
+      ],
+      "type": "object"
+    },
+    "TurnUsage": {
+      "additionalProperties": false,
+      "description": "Token usage of one model call.",
+      "properties": {
+        "cache_read": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Input read from cache."
+        },
+        "cache_write": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Input written to cache."
+        },
+        "input": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Uncached input."
+        },
+        "output": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Generated output."
+        }
+      },
+      "required": [
+        "input",
+        "cache_read",
+        "cache_write",
+        "output"
+      ],
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "description": "`/api/usage`.",
+      "properties": {
+        "daily": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/$defs/UseCount"
+            },
+            "type": "object"
+          },
+          "description": "Uses per day per machine.",
+          "type": "object"
+        },
+        "data_note": {
+          "description": "Shown when the log is empty.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dead": {
+          "description": "Skills with no logged use.",
+          "items": {
+            "$ref": "#/$defs/SkillName"
+          },
+          "type": "array"
+        },
+        "generated_at": {
+          "$ref": "#/$defs/IsoTimestamp",
+          "description": "When this response was built."
+        },
+        "hosts": {
+          "description": "Machines seen in the log.",
+          "items": {
+            "$ref": "#/$defs/HostName"
+          },
+          "type": "array"
+        },
+        "kinds": {
+          "additionalProperties": {
+            "$ref": "#/$defs/UseCount"
+          },
+          "description": "Uses per event kind.",
+          "type": "object"
+        },
+        "top": {
+          "description": "The ten most-used skills.",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/SkillName"
+              },
+              {
+                "$ref": "#/$defs/UseCount"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "total": {
+          "description": "Rows in the log.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "daily",
+        "kinds",
+        "top",
+        "dead",
+        "hosts",
+        "total",
+        "data_note",
+        "generated_at"
+      ],
+      "type": "object"
+    },
+    "UseCount": {
+      "minimum": 0,
+      "type": "integer",
+      "x-brand": "UseCount"
+    },
+    "Visibility": {
+      "description": "Baby-mode visibility from showcase.json.",
+      "oneOf": [
+        {
+          "const": "public",
+          "description": "On the showcase allow-list.",
+          "type": "string"
+        },
+        {
+          "const": "personal",
+          "description": "Explicitly personal.",
+          "type": "string"
+        },
+        {
+          "const": "unclassified",
+          "description": "Not classified (hidden in baby mode).",
+          "type": "string"
+        }
+      ]
+    },
+    "Why": {
+      "description": "The cause of a context jump.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "New content entered: the estimates explain most of the rise.",
+          "properties": {
+            "kind": {
+              "const": "content",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The router moved the session to another model. Its tokenizer counts\nthe same context differently and its cache starts cold.",
+          "properties": {
+            "from": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ModelId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The model of the turn before."
+            },
+            "kind": {
+              "const": "switch",
+              "type": "string"
+            },
+            "to": {
+              "$ref": "#/$defs/ModelId",
+              "description": "The model of this turn."
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The prompt was read fresh and the rise is mostly not new content: the\nsame context counted again, most likely by another provider. Seen when\nno router log is available to name it.",
+          "properties": {
+            "kind": {
+              "const": "recount",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "roots": {
+    "CallDetail": {
+      "$ref": "#/$defs/CallDetail"
+    },
+    "Context": {
+      "$ref": "#/$defs/Context"
+    },
+    "Meta": {
+      "$ref": "#/$defs/Meta"
+    },
+    "Session": {
+      "$ref": "#/$defs/Session"
+    },
+    "SessionList": {
+      "items": {
+        "$ref": "#/$defs/SessionSummary"
+      },
+      "type": "array"
+    },
+    "Skills": {
+      "$ref": "#/$defs/Skills"
+    },
+    "Text": {
+      "type": "string"
+    },
+    "TraceDetail": {
+      "$ref": "#/$defs/TraceDetail"
+    },
+    "Traces": {
+      "$ref": "#/$defs/Traces"
+    },
+    "Usage": {
+      "$ref": "#/$defs/Usage"
+    }
+  }
+}

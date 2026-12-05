@@ -17,18 +17,28 @@ use time::{Duration, OffsetDateTime};
 use crate::api::GrowthPoint;
 use crate::types::{ModelId, Seconds, ShortSessionId, TokenCount};
 
-fn session_header(raw: Option<&str>) -> String {
+/// The client's session header: set by Claude Code on the request the router
+/// receives.
+const CLIENT_SESSION: &str = "x-claude-code-session-id";
+/// The Auto Discount router's own header on the upstream legs it sends.
+const LEG_SESSION: &str = "x-auto-session";
+
+fn header(raw: Option<&str>, keys: &[&str]) -> String {
     let Some(v) = raw.and_then(|r| serde_json::from_str::<serde_json::Value>(r).ok()) else {
         return String::new();
     };
     v.as_object()
         .and_then(|h| {
             h.iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("x-claude-code-session-id"))
+                .find(|(k, _)| keys.iter().any(|want| k.eq_ignore_ascii_case(want)))
         })
         .and_then(|(_, v)| v.as_str())
         .unwrap_or_default()
         .to_owned()
+}
+
+fn session_header(raw: Option<&str>) -> String {
+    header(raw, &[CLIENT_SESSION])
 }
 
 /// The log stores UTC, sometimes without a zone suffix.
@@ -83,6 +93,62 @@ fn rows(db: &Path, from: &str, to: &str) -> rusqlite::Result<Vec<Row>> {
     .collect()
 }
 
+/// Upstream calls carrying this session's id between `from` and `to`, for
+/// [`crate::session::route`]. Filtering by id happens in SQL so a long
+/// session does not pull every other client's rows through memory. Empty when
+/// no log is configured or it cannot be read.
+#[must_use]
+pub fn legs(
+    db: Option<&Path>,
+    id: &ShortSessionId,
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+) -> Vec<crate::session::Leg> {
+    let Some(db) = db else { return Vec::new() };
+    let read = || -> rusqlite::Result<Vec<crate::session::Leg>> {
+        let conn = Connection::open_with_flags(
+            db,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        let mut st = conn.prepare(
+            "SELECT request_headers, model, input_tokens, cache_read_tokens, cache_write_tokens \
+             FROM request_logs WHERE created_at >= ?1 AND created_at <= ?2 \
+             AND instr(request_headers, ?3) > 0",
+        )?;
+        let rows = st.query_map(
+            [
+                bound(from - Duration::minutes(1)).as_str(),
+                bound(to + Duration::minutes(5)).as_str(),
+                id.as_str(),
+            ],
+            |r| {
+                Ok((
+                    r.get::<_, Option<String>>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<i64>>(2)?,
+                    r.get::<_, Option<i64>>(3)?,
+                    r.get::<_, Option<i64>>(4)?,
+                ))
+            },
+        )?;
+        Ok(rows
+            .flatten()
+            .filter(|r| {
+                header(r.0.as_deref(), &[CLIENT_SESSION, LEG_SESSION]).starts_with(id.as_str())
+            })
+            .filter_map(|(_, model, input, read, write)| {
+                Some(crate::session::Leg {
+                    model: ModelId::parse(model?).ok()?,
+                    input: tokens(input),
+                    cache_read: tokens(read),
+                    cache_write: tokens(write),
+                })
+            })
+            .collect())
+    };
+    read().unwrap_or_default()
+}
+
 /// Gateway rows for this session, from its start to `last_dt` after it (a
 /// session whose events span days needs the window extended to its last
 /// event, capped at a week so dead sessions stay cheap). Empty when no log is
@@ -135,7 +201,8 @@ mod tests {
              INSERT INTO request_logs VALUES ('2026-12-01T10:00:05', '{\"X-Claude-Code-Session-Id\":\"abcdef12-xyz\"}', 'm', 1000, 0, 0, 10);
              INSERT INTO request_logs VALUES ('2026-12-01T10:01:00.000Z', '{\"x-claude-code-session-id\":\"abcdef12-xyz\"}', 'm', 300, 40000, 0, 20);
              INSERT INTO request_logs VALUES ('2026-12-01T10:00:30', '{\"x-claude-code-session-id\":\"99999999-other\"}', 'm', 9, 0, 0, 9);
-             INSERT INTO request_logs VALUES ('2026-12-01T10:00:40', NULL, 'leg', 7, 7, 0, 7);",
+             INSERT INTO request_logs VALUES ('2026-12-01T10:00:40', NULL, 'leg', 7, 7, 0, 7);
+             INSERT INTO request_logs VALUES ('2026-12-01T10:01:00.100Z', '{\"x-auto-session\":\"abcdef12-xyz\"}', 'up/glm', 300, 40000, 0, 20);",
         )?;
         drop(c);
         let id = ShortSessionId::parse("abcdef12").map_err(|_| rusqlite::Error::InvalidQuery)?;
@@ -147,6 +214,14 @@ mod tests {
         // The cached call's real context is 40,300, not the 300 uncached slice.
         assert_eq!(g, vec![(5, 1000), (60, 40_300)]);
         assert!(growth(None, &id, start, Seconds::new(0)).is_empty());
+        // Legs include the router's upstream row, found by its own header.
+        let end = utc("2026-12-01T10:01:00Z").ok_or(rusqlite::Error::InvalidQuery)?;
+        let mut models: Vec<String> = legs(Some(&db), &id, start, end)
+            .into_iter()
+            .map(|l| l.model.as_str().to_owned())
+            .collect();
+        models.sort();
+        assert_eq!(models, vec!["m", "m", "up/glm"]);
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }

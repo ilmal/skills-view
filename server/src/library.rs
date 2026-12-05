@@ -10,6 +10,7 @@ use std::time::SystemTime;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::gateway;
 use crate::repo;
 use crate::session::{self, Names, Session, SessionCache};
 use crate::types::{IsoTimestamp, ModelId, ShortSessionId, SkillName, TokenCount};
@@ -92,6 +93,7 @@ type Key = (SystemTime, u64);
 #[derive(Debug)]
 pub struct Library {
     projects: Option<PathBuf>,
+    gateway: Option<PathBuf>,
     repo: PathBuf,
     full: SessionCache,
     summaries: Mutex<HashMap<PathBuf, (Key, SessionSummary)>>,
@@ -106,9 +108,10 @@ impl Library {
     /// A library over `projects` (Claude Code's `~/.claude/projects`), with
     /// skill names from `repo`.
     #[must_use]
-    pub fn new(projects: Option<PathBuf>, repo: PathBuf) -> Self {
+    pub fn new(projects: Option<PathBuf>, repo: PathBuf, gateway: Option<PathBuf>) -> Self {
         Self {
             projects,
+            gateway,
             repo,
             full: SessionCache::default(),
             summaries: Mutex::new(HashMap::new()),
@@ -158,14 +161,28 @@ impl Library {
     #[must_use]
     pub fn session(&self, id: &ShortSessionId) -> Option<Arc<Session>> {
         let f = self.find(id)?;
-        self.full.get(&f, &self.names(), true)
+        self.full
+            .get(&f, &self.names(), true, &|s| self.route(id, s))
+    }
+
+    /// Join the router's upstream calls (requests from subagents carry the
+    /// parent session's id too).
+    fn route(&self, id: &ShortSessionId, s: &mut Session) {
+        let at = |t: &Option<crate::types::IsoTimestamp>| {
+            t.as_ref().and_then(crate::types::IsoTimestamp::instant)
+        };
+        if let (Some(from), Some(to)) = (at(&s.started), at(&s.ended)) {
+            let legs = gateway::legs(self.gateway.as_deref(), id, from, to);
+            session::route(s, &legs);
+        }
     }
 
     /// A subagent of a session, as its own session.
     #[must_use]
     pub fn subagent(&self, id: &ShortSessionId, agent: &str) -> Option<Arc<Session>> {
         let f = session::subagent_file(&self.find(id)?, agent)?;
-        self.full.get(&f, &self.names(), false)
+        self.full
+            .get(&f, &self.names(), false, &|s| self.route(id, s))
     }
 
     /// Summaries of the newest `limit` sessions that made at least one model call.

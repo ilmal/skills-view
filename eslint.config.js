@@ -1,12 +1,14 @@
 import js from '@eslint/js';
+import solid from 'eslint-plugin-solid/configs/typescript';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  {ignores: ['web/dist/**', 'web/.test/**', 'server/target/**', 'node_modules/**']},
+  {ignores: ['web/dist/**', 'server/target/**', 'node_modules/**', 'web/src/gen/**']},
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
+  solid,
   {
     languageOptions: {
       globals: {...globals.browser},
@@ -15,13 +17,8 @@ export default tseslint.config(
     rules: {
       '@typescript-eslint/consistent-type-assertions': ['error', {assertionStyle: 'never'}],
       '@typescript-eslint/no-explicit-any': 'error',
-      'no-restricted-properties': ['error', {object: 'element', property: 'innerHTML'}],
-      'no-restricted-syntax': [
-        'error',
-        {selector: "AssignmentExpression[left.property.name='innerHTML']", message: 'Build DOM nodes; the server renders HTML.'},
-        {selector: "AssignmentExpression[left.property.name='outerHTML']", message: 'Build DOM nodes; the server renders HTML.'},
-        {selector: "CallExpression[callee.property.name='insertAdjacentHTML']", message: 'Build DOM nodes; the server renders HTML.'}
-      ]
+      '@typescript-eslint/no-non-null-assertion': 'error',
+      'solid/no-innerhtml': ['error', {allowStatic: false}]
     }
   }
 );

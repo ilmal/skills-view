@@ -1,11 +1,15 @@
-/* Tailwind input. Markup lives in the Rust templates (server/src/view), which
-   Tailwind scans; this file holds only the design tokens and the few rules a
-   utility class cannot express (SVG text, map hover/dim states, scrollbars). */
+/* Tailwind input. Markup lives in the Solid components (web/src) and the
+   landing page template (server/src/view/landing.rs), which Tailwind scans;
+   this file holds the design tokens and the few rules a utility class cannot
+   express (SVG text, map hover/dim states, scrollbars). */
 @import "tailwindcss" source(none);
-@source "../../server/src";
-@source "./client";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-500.css";
+@import "@fontsource/jetbrains-mono/latin-700.css";
+@source "../../server/src/view";
+@source "./";
 
-@theme {
+@theme static {
   --color-bg: #1f1f1f;
   --color-p1: #181818;
   --color-p2: #2a2d2e;
@@ -26,6 +30,30 @@
   --color-k-map: #b180d7;
   --color-k-reference: #4fc1ff;
   --color-k-unset: #6e7681;
+  /* context categories: one hue each; skills lead in the accent blue */
+  --color-c-base: #4a4f55;
+  --color-c-summary: #6e7681;
+  --color-c-prompt: #d7ba7d;
+  --color-c-injected: #9d8fbf;
+  --color-c-output: #5a9e6f;
+  --color-c-skills: #3794ff;
+  --color-c-memory: #b180d7;
+  --color-c-read: #2fb5a6;
+  --color-c-search: #7fc8e8;
+  --color-c-shell: #e0a43a;
+  --color-c-edit: #a37c52;
+  --color-c-web: #e06c75;
+  --color-c-mcp: #c678dd;
+  --color-c-agent: #f08d49;
+  --color-c-plan: #8a9a5b;
+  --color-c-other: #5c6370;
+  /* Routed models: a separate hue family from the context categories. */
+  --color-m-1: #4fc1ff;
+  --color-m-2: #f2cc60;
+  --color-m-3: #ff7eb6;
+  --color-m-4: #82e0aa;
+  --color-m-5: #c3a6ff;
+  --color-m-6: #ff9e64;
   --font-ui: system-ui, -apple-system, "Segoe UI", Ubuntu, "Droid Sans", sans-serif;
   --font-mono: "JetBrains Mono", Menlo, Consolas, "Courier New", monospace;
   /* landing page (a darker, warmer ground than the workspace) */
@@ -41,9 +69,6 @@
   --font-display: "Inter Tight", "Inter", system-ui, sans-serif;
 }
 
-@font-face { font-family: "JetBrains Mono"; src: url("fonts/jbm-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "JetBrains Mono"; src: url("fonts/jbm-500.woff2") format("woff2"); font-weight: 500 600; font-display: swap; }
-@font-face { font-family: "JetBrains Mono"; src: url("fonts/jbm-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 
 @layer base {
   :root { color-scheme: dark; }
@@ -74,6 +99,8 @@
   svg.tree text { font: 400 12.5px var(--font-mono); fill: var(--color-ink2); }
   svg.tree text.sm, svg.chart text.sm { font: 400 11px var(--font-mono); fill: var(--color-ink3); }
   svg.tree text.ar { font: 600 12.5px var(--font-ui); fill: var(--color-ink); }
+  svg.chart text { font: 400 11px var(--font-mono); fill: var(--color-ink3); }
+  svg.chart text.lbl { fill: var(--color-ink2); }
   svg text.badge { font: 600 10px var(--font-ui); fill: #fff; }
   svg.tree .nd { cursor: pointer; }
 }

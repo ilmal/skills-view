@@ -6,6 +6,7 @@
 pub mod api;
 pub mod catalog;
 pub mod config;
+pub mod contract;
 pub mod doctor;
 pub mod frontmatter;
 pub mod gateway;

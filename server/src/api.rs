@@ -11,7 +11,19 @@ use crate::types::{
 };
 
 /// `metadata.kind`, or `unset` when a skill does not declare one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     /// A task Claude runs end to end.
@@ -63,7 +75,7 @@ impl Kind {
 }
 
 /// `metadata.status`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
     /// In use.
@@ -73,7 +85,7 @@ pub enum Status {
 }
 
 /// Always-on skills are listed in every session; library skills are found via INDEX.md.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum Tier {
     /// Listed in every session.
     #[serde(rename = "always-on")]
@@ -84,7 +96,7 @@ pub enum Tier {
 }
 
 /// Baby-mode visibility from showcase.json.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Visibility {
     /// On the showcase allow-list.
@@ -96,7 +108,19 @@ pub enum Visibility {
 }
 
 /// Usage-log event kinds written by `hooks/skill-usage-log.sh`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    schemars::JsonSchema,
+)]
 pub enum UsageKind {
     /// A Skill tool call.
     #[serde(rename = "invoke")]
@@ -109,7 +133,7 @@ pub enum UsageKind {
 // ------------------------------------------------------------------ /api/meta
 
 /// `/api/meta`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Meta {
     /// When this response was built.
     pub generated_at: IsoTimestamp,
@@ -126,7 +150,7 @@ pub struct Meta {
 // ------------------------------------------------------------------ /api/skills
 
 /// Logged uses of one skill.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SkillUsage {
     /// All uses.
     pub total: UseCount,
@@ -141,7 +165,7 @@ pub struct SkillUsage {
 }
 
 /// One skill.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Skill {
     /// Folder name.
     pub name: SkillName,
@@ -176,7 +200,7 @@ pub struct Skill {
 }
 
 /// `/api/skills`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Skills {
     /// Most-used first, then by name.
     pub skills: Vec<Skill>,
@@ -187,7 +211,7 @@ pub struct Skills {
 // ------------------------------------------------------------------ /api/context
 
 /// One always-on description and its listing cost.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ContextEntry {
     /// Skill.
     pub name: SkillName,
@@ -202,7 +226,7 @@ pub struct ContextEntry {
 }
 
 /// `/api/context`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Context {
     /// The listing budget.
     pub budget_tokens: TokenCount,
@@ -225,7 +249,7 @@ pub struct Context {
 // ------------------------------------------------------------------ /api/usage
 
 /// `/api/usage`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Usage {
     /// Uses per day per machine.
     pub daily: BTreeMap<IsoDate, BTreeMap<HostName, UseCount>>,
@@ -248,7 +272,7 @@ pub struct Usage {
 // ------------------------------------------------------------------ /api/traces
 
 /// One step of a session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum TraceEvent {
     /// A Skill tool call.
@@ -311,7 +335,7 @@ impl TraceEvent {
 }
 
 /// One session.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Trace {
     /// Short session id.
     pub id: ShortSessionId,
@@ -334,7 +358,7 @@ pub struct Trace {
 
 /// Sessions in the usage log from other machines: the skill events are known,
 /// the transcript (and so the full ledger) is not on this host.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema, Default)]
 pub struct Fleet {
     /// Distinct sessions seen in the log over the window.
     pub sessions: UseCount,
@@ -343,7 +367,7 @@ pub struct Fleet {
 }
 
 /// `/api/traces`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Traces {
     /// Newest first.
     pub traces: Vec<Trace>,
@@ -359,7 +383,7 @@ pub struct Traces {
 // ------------------------------------------------------------------ /api/trace-detail
 
 /// One model call as the gateway saw it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct GrowthPoint {
     /// Seconds since start.
     pub dt: Seconds,
@@ -373,7 +397,7 @@ pub struct GrowthPoint {
 }
 
 /// Estimated weight of a skill when read.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SkillWeight {
     /// SKILL.md + the references actually read, bytes ÷ 4.
     pub est: TokenCount,
@@ -388,7 +412,7 @@ pub struct SkillWeight {
 }
 
 /// What a call fetched (`mcp::tool` when an MCP tool, `other` otherwise).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum CallKind {
     /// Skill tool invocation.
@@ -463,7 +487,7 @@ impl CallKind {
 }
 
 /// One tool call inside a turn, with its result's estimated size.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LedgerCall {
     /// Tool name as the transcript spells it.
     pub tool: String,
@@ -483,7 +507,7 @@ pub struct LedgerCall {
 
 /// One assistant turn: generated text + its tool calls, with the observed
 /// context change around it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LedgerTurn {
     /// Turn number from 0.
     pub i: usize,
@@ -505,7 +529,7 @@ pub struct LedgerTurn {
 }
 
 /// A subagent of this session (from `subagents/agent-*.meta.json`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct SubMeta {
     /// `agent-<id>` suffix.
     pub agent: String,
@@ -517,7 +541,7 @@ pub struct SubMeta {
 }
 
 /// `/api/trace-detail`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct TraceDetail {
     /// Short session id.
     pub id: ShortSessionId,
