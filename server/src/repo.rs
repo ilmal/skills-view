@@ -167,3 +167,49 @@ pub fn skill_bytes(s: &SkillDir) -> u64 {
     };
     size(&s.dir.join("SKILL.md")) + refs_total
 }
+
+/// Each `SKILL.md`'s last commit date (repo-relative path → date), from one
+/// `git log` pass; cached until HEAD moves. Empty without git or history.
+#[must_use]
+pub fn skill_changes(repo: &Path) -> std::collections::HashMap<String, crate::types::IsoDate> {
+    use std::sync::Mutex;
+    type Cached = Option<(String, std::collections::HashMap<String, crate::types::IsoDate>)>;
+    static CACHE: Mutex<Cached> = Mutex::new(None);
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    let Some(head) = git(&["rev-parse", "HEAD"]).map(|h| h.trim().to_owned()) else {
+        return std::collections::HashMap::new();
+    };
+    if let Ok(c) = CACHE.lock()
+        && let Some((h, m)) = c.as_ref()
+        && *h == head
+    {
+        return m.clone();
+    }
+    let mut out = std::collections::HashMap::new();
+    if let Some(log) = git(&["log", "--format=%x01%cs", "--name-only", "--", ":(glob)**/SKILL.md"]) {
+        let mut date = None;
+        for line in log.lines() {
+            if let Some(d) = line.strip_prefix('\u{1}') {
+                date = crate::types::IsoDate::parse(d).ok();
+            } else if !line.is_empty()
+                && let Some(d) = &date
+            {
+                // Newest first: the first date seen for a path is its last change.
+                out.entry(line.to_owned()).or_insert_with(|| d.clone());
+            }
+        }
+    }
+    if let Ok(mut c) = CACHE.lock() {
+        *c = Some((head, out.clone()));
+    }
+    out
+}

@@ -542,6 +542,8 @@ export type ShortSessionId = string & { readonly __brand: 'ShortSessionId' };
 
 /** One skill. */
 export interface Skill {
+  /** Last commit that touched its `SKILL.md` (git), if the repo has history. */
+  readonly changed: IsoDate | null;
   /** `created:`. */
   readonly created: IsoDate | null;
   /** Description length. */

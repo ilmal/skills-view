@@ -67,6 +67,7 @@ fn skill(
     names: &[SkillName],
     uses: &HashMap<SkillName, Tally>,
     sc: &Showcase,
+    changes: &HashMap<String, crate::types::IsoDate>,
 ) -> Skill {
     let name = &s.at.name;
     // A cross-reference is another skill's name in backticks; bare words give false edges.
@@ -88,6 +89,7 @@ fn skill(
         desc_chars: CharCount::of(&s.fm.description),
         created: s.fm.created.clone(),
         updated: s.fm.updated.clone(),
+        changed: changes.get(s.at.path.as_str()).cloned(),
         lines: LineCount::of(&s.file.body),
         references: repo::reference_files(&s.at),
         xrefs,
@@ -109,7 +111,11 @@ pub fn skills(cfg: &Config) -> Skills {
     let all = repo::load_all(&cfg.repo);
     let names: Vec<SkillName> = all.iter().map(|s| s.at.name.clone()).collect();
     let uses = tally(&usage::read(cfg.usage_log.as_deref()));
-    let mut out: Vec<Skill> = all.iter().map(|s| skill(s, &names, &uses, &sc)).collect();
+    let changes = repo::skill_changes(&cfg.repo);
+    let mut out: Vec<Skill> = all
+        .iter()
+        .map(|s| skill(s, &names, &uses, &sc, &changes))
+        .collect();
     out.sort_by(|a, b| {
         b.usage
             .total

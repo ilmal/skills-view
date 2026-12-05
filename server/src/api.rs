@@ -187,6 +187,8 @@ pub struct Skill {
     pub created: Option<IsoDate>,
     /// `updated:`.
     pub updated: Option<IsoDate>,
+    /// Last commit that touched its `SKILL.md` (git), if the repo has history.
+    pub changed: Option<IsoDate>,
     /// Body length.
     pub lines: LineCount,
     /// Files under `references/`.

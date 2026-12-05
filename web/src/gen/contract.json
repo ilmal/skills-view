@@ -1938,6 +1938,17 @@
       "additionalProperties": false,
       "description": "One skill.",
       "properties": {
+        "changed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoDate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Last commit that touched its `SKILL.md` (git), if the repo has history."
+        },
         "created": {
           "anyOf": [
             {
@@ -2030,6 +2041,7 @@
         "desc_chars",
         "created",
         "updated",
+        "changed",
         "lines",
         "references",
         "xrefs",
