@@ -170,10 +170,10 @@ export function ContextChart(p: ContextChartProps): JSX.Element {
               width={Math.max(1, x()(r.to + 0.5) - x()(r.from - 0.5))}
               y={LANE.y}
               height={LANE.h}
-              fill={models().get(r.model) ?? 'var(--color-c-other)'}
+              fill={models().get(r.model) ?? 'url(#hatch)'}
             >
               <title>
-                {short(r.model)}: turns {r.from}–{r.to}
+                {r.model === '' ? 'not in the router log' : short(r.model)}: turns {r.from}–{r.to}
               </title>
             </rect>
           )}

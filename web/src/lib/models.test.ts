@@ -10,6 +10,6 @@ void test('short drops the provider', () => {
 void test('whyText names a switch and stays silent for content', () => {
   assert.equal(whyText({kind: 'content'}), null);
   assert.equal(whyText(null), null);
-  const s = whyText({kind: 'switch', from: null, to: 'a/b'});
-  assert.ok(s?.startsWith('model switch b:'));
+  const s = whyText({kind: 'switch', from: 'x/a', to: 'y/b'});
+  assert.ok(s?.startsWith('model switch a → b:'));
 });

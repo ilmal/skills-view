@@ -300,8 +300,8 @@ pub enum Why {
     /// The router moved the session to another model. Its tokenizer counts
     /// the same context differently and its cache starts cold.
     Switch {
-        /// The model of the turn before.
-        from: Option<ModelId>,
+        /// The routed model of the last routed turn before.
+        from: ModelId,
         /// The model of this turn.
         to: ModelId,
     },
@@ -352,22 +352,27 @@ pub fn route(s: &mut Session, legs: &[Leg]) {
 /// Set `why` on every turn that rose by `SPIKE_MIN` or more.
 fn explain(s: &mut Session) {
     let min = i64::try_from(SPIKE_MIN).unwrap_or(i64::MAX);
+    // Only routed models count as "before": a turn missing from the log
+    // still carries the router-facing name, which is not a model at all.
     let mut before: Option<ModelId> = None;
     for t in &mut s.turns {
-        let model = t.routed.clone().unwrap_or_else(|| t.model.clone());
         t.why = if t.idx == 0 || t.reset || t.delta < min {
             None
-        } else if t.routed.is_some() && before.as_ref().is_some_and(|b| *b != model) {
+        } else if let (Some(to), Some(from)) = (&t.routed, &before)
+            && from != to
+        {
             Some(Why::Switch {
-                from: before.clone(),
-                to: model.clone(),
+                from: from.clone(),
+                to: to.clone(),
             })
         } else if t.cold && t.unattributed.saturating_mul(2) > t.delta {
             Some(Why::Recount)
         } else {
             Some(Why::Content)
         };
-        before = Some(model);
+        if t.routed.is_some() {
+            before.clone_from(&t.routed);
+        }
     }
 }
 
@@ -1909,7 +1914,7 @@ mod tests {
         let why = s.turns.get(1).and_then(|t| t.why.clone());
         let switch = |f: &str, t: &str| {
             Some(Why::Switch {
-                from: ModelId::parse(f).ok(),
+                from: ModelId::parse(f).unwrap_or_else(|_| ModelId::unknown()),
                 to: ModelId::parse(t).unwrap_or_else(|_| ModelId::unknown()),
             })
         };

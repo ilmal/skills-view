@@ -706,8 +706,8 @@ export type Visibility = 'public' | 'personal' | 'unclassified';
 export type Why = {
   readonly kind: 'content';
 } | {
-  /** The model of the turn before. */
-  readonly from: ModelId | null;
+  /** The routed model of the last routed turn before. */
+  readonly from: ModelId;
   readonly kind: 'switch';
   /** The model of this turn. */
   readonly to: ModelId;

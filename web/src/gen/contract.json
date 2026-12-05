@@ -2474,15 +2474,8 @@
           "description": "The router moved the session to another model. Its tokenizer counts\nthe same context differently and its cache starts cold.",
           "properties": {
             "from": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/ModelId"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The model of the turn before."
+              "$ref": "#/$defs/ModelId",
+              "description": "The routed model of the last routed turn before."
             },
             "kind": {
               "const": "switch",

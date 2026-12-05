@@ -1,6 +1,6 @@
 // The detail drawer: a call's full input and result, or an injection's text,
 // read from the transcript on demand.
-import {Match, Show, Switch, createResource, type JSX} from 'solid-js';
+import {Match, Show, Switch, createResource, onCleanup, type JSX} from 'solid-js';
 import type {Session} from '../../gen/types.ts';
 import {source} from '../../lib/api.ts';
 import {KIND_COLOR} from '../../lib/category.ts';
@@ -24,8 +24,12 @@ export function Drawer(p: {session: Session; agent: string}): JSX.Element {
     () => (injIdx() === '' ? null : Number(injIdx())),
     (idx) => source.injection(p.session.id, idx)
   );
-  window.addEventListener('keydown', (e) => {
+  const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') close();
+  };
+  window.addEventListener('keydown', onKey);
+  onCleanup(() => {
+    window.removeEventListener('keydown', onKey);
   });
   return (
     <Show when={callId() !== '' || injIdx() !== ''}>
