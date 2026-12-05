@@ -31,6 +31,18 @@ export function isContext(v: unknown): v is T.Context {
   return validate(contract, 'Context', v) === null;
 }
 
+/** Parse a `Findings`, or throw with the first mismatch. */
+export function parseFindings(v: unknown): T.Findings {
+  const err = validate(contract, 'Findings', v);
+  if (err === null && isFindings(v)) return v;
+  throw new ContractError(`Findings: ${err ?? 'invalid'}`);
+}
+
+/** Whether `v` is a `Findings`. */
+export function isFindings(v: unknown): v is T.Findings {
+  return validate(contract, 'Findings', v) === null;
+}
+
 /** Parse a `Meta`, or throw with the first mismatch. */
 export function parseMeta(v: unknown): T.Meta {
   const err = validate(contract, 'Meta', v);
@@ -41,6 +53,18 @@ export function parseMeta(v: unknown): T.Meta {
 /** Whether `v` is a `Meta`. */
 export function isMeta(v: unknown): v is T.Meta {
   return validate(contract, 'Meta', v) === null;
+}
+
+/** Parse a `Runs`, or throw with the first mismatch. */
+export function parseRuns(v: unknown): T.Runs {
+  const err = validate(contract, 'Runs', v);
+  if (err === null && isRuns(v)) return v;
+  throw new ContractError(`Runs: ${err ?? 'invalid'}`);
+}
+
+/** Whether `v` is a `Runs`. */
+export function isRuns(v: unknown): v is T.Runs {
+  return validate(contract, 'Runs', v) === null;
 }
 
 /** Parse a `Session`, or throw with the first mismatch. */

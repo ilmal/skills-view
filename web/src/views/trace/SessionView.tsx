@@ -10,6 +10,7 @@ import {short, whyText} from '../../lib/models.ts';
 import {dtok, dur, tok, when} from '../../lib/fmt.ts';
 import {nav, param} from '../../lib/route.ts';
 import {Card, Failure, Fig, Loading, errorOf} from '../../ui/kit.tsx';
+import {FindingCard} from '../Findings.tsx';
 import {ContextChart} from './ContextChart.tsx';
 import {Discovery} from './Discovery.tsx';
 import {Drawer} from './Drawer.tsx';
@@ -123,6 +124,20 @@ function Subagents(p: {session: Session}): JSX.Element {
   );
 }
 
+function SessionFindings(p: {session: Session}): JSX.Element {
+  const [list] = createResource(
+    () => p.session.id,
+    (id) => source.findings(id)
+  );
+  return (
+    <Show when={(list() ?? []).length > 0}>
+      <Card title="Findings on this session" aside={`${String(list()?.length ?? 0)} from agents`}>
+        <For each={list()}>{(f) => <FindingCard f={f} compact />}</For>
+      </Card>
+    </Show>
+  );
+}
+
 function Body(p: {session: Session; agent: string}): JSX.Element {
   const range = createMemo(() => parseRange(p.session));
   const selected = createMemo<number | null>(() => {
@@ -204,6 +219,9 @@ function Body(p: {session: Session; agent: string}): JSX.Element {
         </Show>
         <Spikes session={p.session} range={range()} selected={selected()} />
       </div>
+      <Show when={p.agent === ''}>
+        <SessionFindings session={p.session} />
+      </Show>
       <TimeLanes session={p.session} range={range()} />
       <div class="grid grid-cols-2 gap-4 items-start max-[1200px]:grid-cols-1">
         <Knowledge session={p.session} range={range()} />

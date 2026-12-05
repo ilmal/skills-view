@@ -1,5 +1,9 @@
 {
   "$defs": {
+    "AgentName": {
+      "type": "string",
+      "x-brand": "AgentName"
+    },
     "Band": {
       "additionalProperties": false,
       "description": "One band of the context at a turn.",
@@ -16,6 +20,53 @@
       "required": [
         "cat",
         "tokens"
+      ],
+      "type": "object"
+    },
+    "Body": {
+      "additionalProperties": false,
+      "description": "The part of a finding agents write.",
+      "properties": {
+        "claim": {
+          "$ref": "#/$defs/Claim",
+          "description": "One line: what is wrong."
+        },
+        "proposed_fix": {
+          "$ref": "#/$defs/ProposedFix",
+          "description": "What to change."
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity",
+          "description": "How much it matters."
+        },
+        "skills": {
+          "description": "Skills it concerns (may be empty).",
+          "items": {
+            "$ref": "#/$defs/SkillName"
+          },
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/FindingStatus",
+          "description": "Where it stands. Only `findings:status` may change it."
+        },
+        "type": {
+          "$ref": "#/$defs/FindingType",
+          "description": "The kind of problem."
+        },
+        "why": {
+          "$ref": "#/$defs/Prose",
+          "description": "Why, with the reasoning from the evidence."
+        }
+      },
+      "required": [
+        "type",
+        "severity",
+        "skills",
+        "claim",
+        "why",
+        "proposed_fix",
+        "status"
       ],
       "type": "object"
     },
@@ -313,10 +364,51 @@
         }
       ]
     },
+    "Change": {
+      "additionalProperties": false,
+      "description": "One recorded change to a finding.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/IsoTimestamp",
+          "description": "When."
+        },
+        "by": {
+          "$ref": "#/$defs/Subject",
+          "description": "Who."
+        },
+        "field": {
+          "description": "What changed: a body field, `status` or `evidence`.",
+          "type": "string"
+        },
+        "from": {
+          "description": "The value before, as JSON (absent for evidence)."
+        },
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "In which run."
+        }
+      },
+      "required": [
+        "at",
+        "by",
+        "run",
+        "field",
+        "from"
+      ],
+      "type": "object"
+    },
     "CharCount": {
       "minimum": 0,
       "type": "integer",
       "x-brand": "CharCount"
+    },
+    "Claim": {
+      "type": "string",
+      "x-brand": "Claim"
+    },
+    "CommitSha": {
+      "type": "string",
+      "x-brand": "CommitSha"
     },
     "Composition": {
       "additionalProperties": false,
@@ -449,6 +541,42 @@
       ],
       "type": "object"
     },
+    "Created": {
+      "additionalProperties": false,
+      "description": "Who created something, when, where.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/IsoTimestamp",
+          "description": "When."
+        },
+        "by": {
+          "$ref": "#/$defs/Subject",
+          "description": "Who."
+        },
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "In which run."
+        },
+        "skills_commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitSha"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The skills repo commit at the time."
+        }
+      },
+      "required": [
+        "at",
+        "by",
+        "run",
+        "skills_commit"
+      ],
+      "type": "object"
+    },
     "Discovery": {
       "additionalProperties": false,
       "description": "How the session reached skills.",
@@ -507,6 +635,151 @@
     "FileName": {
       "type": "string",
       "x-brand": "FileName"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "description": "A finding.",
+      "properties": {
+        "body": {
+          "$ref": "#/$defs/Body",
+          "description": "The claim."
+        },
+        "evidence": {
+          "description": "Append-only evidence.",
+          "items": {
+            "$ref": "#/$defs/Stamped"
+          },
+          "type": "array"
+        },
+        "meta": {
+          "$ref": "#/$defs/Meta2",
+          "description": "Server-owned provenance."
+        }
+      },
+      "required": [
+        "meta",
+        "body",
+        "evidence"
+      ],
+      "type": "object"
+    },
+    "FindingId": {
+      "type": "string",
+      "x-brand": "FindingId"
+    },
+    "FindingKey": {
+      "type": "string",
+      "x-brand": "FindingKey"
+    },
+    "FindingStatus": {
+      "description": "Where a finding stands.",
+      "oneOf": [
+        {
+          "const": "open",
+          "description": "New, not yet reviewed.",
+          "type": "string"
+        },
+        {
+          "const": "accepted",
+          "description": "Reviewed and agreed.",
+          "type": "string"
+        },
+        {
+          "const": "rejected",
+          "description": "Reviewed and wrong or not worth it.",
+          "type": "string"
+        },
+        {
+          "const": "duplicate",
+          "description": "Same as another finding.",
+          "type": "string"
+        },
+        {
+          "const": "fixed",
+          "description": "A fix landed (`meta.fix_commit`).",
+          "type": "string"
+        }
+      ]
+    },
+    "FindingType": {
+      "description": "What kind of problem a finding names.",
+      "oneOf": [
+        {
+          "const": "time-sink",
+          "description": "Wall-clock or model time spent where it did not need to be.",
+          "type": "string"
+        },
+        {
+          "const": "context-spike",
+          "description": "Context grew by a lot for little use.",
+          "type": "string"
+        },
+        {
+          "const": "slow-discovery",
+          "description": "The right tool or skill was reached late.",
+          "type": "string"
+        },
+        {
+          "const": "missed-skill",
+          "description": "A skill that fit the task was never used.",
+          "type": "string"
+        },
+        {
+          "const": "skill-gap",
+          "description": "A skill was used but misled or lacked what was needed.",
+          "type": "string"
+        },
+        {
+          "const": "tool-failure",
+          "description": "A tool kept failing or was used wrongly.",
+          "type": "string"
+        },
+        {
+          "const": "infrastructure",
+          "description": "The router, provider or harness caused it (cache, model switch).",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Anything else.",
+          "type": "string"
+        }
+      ]
+    },
+    "FixKind": {
+      "description": "The kind of change a finding proposes.",
+      "oneOf": [
+        {
+          "const": "skill-edit",
+          "description": "Change an existing skill's text.",
+          "type": "string"
+        },
+        {
+          "const": "skill-trigger",
+          "description": "Change a skill's description or triggers so it is found.",
+          "type": "string"
+        },
+        {
+          "const": "new-skill",
+          "description": "Write a new skill.",
+          "type": "string"
+        },
+        {
+          "const": "tool-config",
+          "description": "Change a tool, hook or MCP server.",
+          "type": "string"
+        },
+        {
+          "const": "infrastructure",
+          "description": "Change the router, provider or harness.",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "Nothing to change yet; more evidence needed.",
+          "type": "string"
+        }
+      ]
     },
     "Fleet": {
       "additionalProperties": false,
@@ -962,6 +1235,54 @@
       ],
       "type": "object"
     },
+    "Meta2": {
+      "additionalProperties": false,
+      "description": "The server-owned part of a finding.",
+      "properties": {
+        "created": {
+          "$ref": "#/$defs/Created",
+          "description": "Creation."
+        },
+        "fix_commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitSha"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The commit that fixed it, once known."
+        },
+        "history": {
+          "description": "Every change since, oldest first.",
+          "items": {
+            "$ref": "#/$defs/Change"
+          },
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/FindingId",
+          "description": "The id (from `key`)."
+        },
+        "key": {
+          "$ref": "#/$defs/FindingKey",
+          "description": "The key it was created under."
+        }
+      },
+      "required": [
+        "id",
+        "key",
+        "created",
+        "history",
+        "fix_commit"
+      ],
+      "type": "object"
+    },
+    "Metric": {
+      "type": "string",
+      "x-brand": "Metric"
+    },
     "Metrics": {
       "additionalProperties": false,
       "description": "Deterministic metrics over a session.",
@@ -1022,6 +1343,57 @@
       "type": "string",
       "x-brand": "ModelId"
     },
+    "ModelStat": {
+      "additionalProperties": false,
+      "description": "One model's share of a session, as routed when the router log is known.",
+      "properties": {
+        "cold": {
+          "description": "Of those, read with a cold cache.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelId",
+          "description": "The model."
+        },
+        "model_ms": {
+          "description": "Time it spent generating, in ms.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "output": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Output tokens it wrote."
+        },
+        "switches_in": {
+          "description": "Jumps of 2k+ caused by switching to it.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "turns": {
+          "description": "Turns it answered.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "model",
+        "turns",
+        "cold",
+        "output",
+        "model_ms",
+        "switches_in"
+      ],
+      "type": "object"
+    },
+    "Note": {
+      "type": "string",
+      "x-brand": "Note"
+    },
     "Origin": {
       "description": "Where gathered knowledge came from.",
       "oneOf": [
@@ -1062,9 +1434,196 @@
         }
       ]
     },
+    "ProposedFix": {
+      "additionalProperties": false,
+      "description": "What to change.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FixKind",
+          "description": "The kind of change."
+        },
+        "text": {
+          "$ref": "#/$defs/Prose",
+          "description": "The change, concretely."
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "type": "object"
+    },
+    "Prose": {
+      "type": "string",
+      "x-brand": "Prose"
+    },
     "RelPath": {
       "type": "string",
       "x-brand": "RelPath"
+    },
+    "Run": {
+      "additionalProperties": false,
+      "description": "A run: one agent analysing one or more sessions.",
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentName",
+          "description": "The agent."
+        },
+        "by": {
+          "$ref": "#/$defs/Subject",
+          "description": "Who opened it (the token subject; only it may write in this run)."
+        },
+        "closed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IsoTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it closed."
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitSha"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The commit that recorded it."
+        },
+        "id": {
+          "$ref": "#/$defs/RunId",
+          "description": "The id."
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The model the harness asked for."
+        },
+        "notes": {
+          "description": "The agent's notes, in order.",
+          "items": {
+            "$ref": "#/$defs/RunNote"
+          },
+          "type": "array"
+        },
+        "opened": {
+          "$ref": "#/$defs/IsoTimestamp",
+          "description": "When it opened."
+        },
+        "routed": {
+          "description": "The models the router actually used, filled in by the harness.",
+          "items": {
+            "$ref": "#/$defs/ModelId"
+          },
+          "type": "array"
+        },
+        "skills_commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitSha"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The skills repo commit when it opened."
+        },
+        "state": {
+          "$ref": "#/$defs/RunState",
+          "description": "Open or closed."
+        },
+        "subject": {
+          "description": "The sessions analysed.",
+          "items": {
+            "$ref": "#/$defs/ShortSessionId"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Prose"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The agent's closing summary."
+        },
+        "writes": {
+          "description": "Every write, in order (server-recorded).",
+          "items": {
+            "$ref": "#/$defs/Write"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "agent",
+        "by",
+        "subject",
+        "opened",
+        "closed",
+        "state",
+        "model",
+        "routed",
+        "skills_commit",
+        "notes",
+        "writes",
+        "summary",
+        "commit"
+      ],
+      "type": "object"
+    },
+    "RunId": {
+      "type": "string",
+      "x-brand": "RunId"
+    },
+    "RunNote": {
+      "additionalProperties": false,
+      "description": "A note an agent added to its run log.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/IsoTimestamp",
+          "description": "When."
+        },
+        "text": {
+          "$ref": "#/$defs/Note",
+          "description": "The note."
+        }
+      },
+      "required": [
+        "at",
+        "text"
+      ],
+      "type": "object"
+    },
+    "RunState": {
+      "description": "Where a run stands.",
+      "oneOf": [
+        {
+          "const": "open",
+          "description": "Writing.",
+          "type": "string"
+        },
+        {
+          "const": "closed",
+          "description": "Finished and committed.",
+          "type": "string"
+        }
+      ]
     },
     "Seconds": {
       "minimum": 0,
@@ -1195,8 +1754,21 @@
           "minimum": 0,
           "type": "integer"
         },
+        "by_model": {
+          "description": "Turns per model (routed when `router_log`).",
+          "items": {
+            "$ref": "#/$defs/ModelStat"
+          },
+          "type": "array"
+        },
         "calls": {
           "description": "Tool calls.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cold_turns": {
+          "description": "Turns read with a cold cache.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -1245,6 +1817,10 @@
           "minimum": 0,
           "type": "integer"
         },
+        "router_log": {
+          "description": "Whether the router log named the models.",
+          "type": "boolean"
+        },
         "skills": {
           "description": "Skills touched, in order.",
           "items": {
@@ -1278,6 +1854,13 @@
         "task": {
           "description": "First prompt.",
           "type": "string"
+        },
+        "touched": {
+          "description": "Skills touched, with when and how.",
+          "items": {
+            "$ref": "#/$defs/TouchSummary"
+          },
+          "type": "array"
         },
         "turns": {
           "description": "Model calls.",
@@ -1319,9 +1902,33 @@
         "active_ms",
         "turns_before_first_skill",
         "skills",
-        "output_tokens"
+        "output_tokens",
+        "touched",
+        "by_model",
+        "cold_turns",
+        "router_log"
       ],
       "type": "object"
+    },
+    "Severity": {
+      "description": "How much it matters.",
+      "oneOf": [
+        {
+          "const": "low",
+          "description": "Worth knowing.",
+          "type": "string"
+        },
+        {
+          "const": "medium",
+          "description": "Worth fixing.",
+          "type": "string"
+        },
+        {
+          "const": "high",
+          "description": "Fix first.",
+          "type": "string"
+        }
+      ]
     },
     "ShortSessionId": {
       "type": "string",
@@ -1621,6 +2228,55 @@
       ],
       "type": "object"
     },
+    "Stamped": {
+      "additionalProperties": false,
+      "description": "Evidence as stored: stamped by the server with who added it and when.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/IsoTimestamp",
+          "description": "When."
+        },
+        "by": {
+          "$ref": "#/$defs/Subject",
+          "description": "Who added it."
+        },
+        "metric": {
+          "$ref": "#/$defs/Metric",
+          "description": "The measurement."
+        },
+        "note": {
+          "$ref": "#/$defs/Note",
+          "description": "What it shows."
+        },
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "The run that added it."
+        },
+        "steps": {
+          "description": "Turn indexes it points at.",
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "trace": {
+          "$ref": "#/$defs/ShortSessionId",
+          "description": "The session."
+        }
+      },
+      "required": [
+        "trace",
+        "steps",
+        "metric",
+        "note",
+        "run",
+        "by",
+        "at"
+      ],
+      "type": "object"
+    },
     "Status": {
       "description": "`metadata.status`.",
       "oneOf": [
@@ -1696,6 +2352,10 @@
         "description"
       ],
       "type": "object"
+    },
+    "Subject": {
+      "type": "string",
+      "x-brand": "Subject"
     },
     "Tier": {
       "description": "Always-on skills are listed in every session; library skills are found via INDEX.md.",
@@ -1860,6 +2520,37 @@
         "calls",
         "ms",
         "errors",
+        "tokens"
+      ],
+      "type": "object"
+    },
+    "TouchSummary": {
+      "additionalProperties": false,
+      "description": "A skill a session touched, for cross-session patterns.",
+      "properties": {
+        "first_turn": {
+          "description": "The first turn that touched it.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "invoked": {
+          "description": "Reached through the Skill tool (vs. read directly).",
+          "type": "boolean"
+        },
+        "skill": {
+          "$ref": "#/$defs/SkillName",
+          "description": "The skill."
+        },
+        "tokens": {
+          "$ref": "#/$defs/TokenCount",
+          "description": "Estimated tokens it added."
+        }
+      },
+      "required": [
+        "skill",
+        "first_turn",
+        "invoked",
         "tokens"
       ],
       "type": "object"
@@ -2508,6 +3199,37 @@
           "type": "object"
         }
       ]
+    },
+    "Write": {
+      "additionalProperties": false,
+      "description": "One write a run made, recorded by the server.",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/IsoTimestamp",
+          "description": "When."
+        },
+        "finding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FindingId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The finding it touched, if any."
+        },
+        "op": {
+          "description": "The tool.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "op",
+        "finding"
+      ],
+      "type": "object"
     }
   },
   "roots": {
@@ -2517,8 +3239,20 @@
     "Context": {
       "$ref": "#/$defs/Context"
     },
+    "Findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "type": "array"
+    },
     "Meta": {
       "$ref": "#/$defs/Meta"
+    },
+    "Runs": {
+      "items": {
+        "$ref": "#/$defs/Run"
+      },
+      "type": "array"
     },
     "Session": {
       "$ref": "#/$defs/Session"

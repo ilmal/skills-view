@@ -3,18 +3,21 @@ import {For, Match, Switch, createResource, type JSX} from 'solid-js';
 import {source} from '../lib/api.ts';
 import {baby, setBaby} from '../lib/baby.ts';
 import {nav, param} from '../lib/route.ts';
+import {FindingsView} from './Findings.tsx';
 import {Patterns} from './Patterns.tsx';
 import {Traces} from './Traces.tsx';
 
-type Tab = 'traces' | 'patterns';
+type Tab = 'traces' | 'patterns' | 'findings';
 
 const TABS: readonly {id: Tab; label: string; sub: string}[] = [
   {id: 'traces', label: 'Traces', sub: 'sessions'},
-  {id: 'patterns', label: 'Patterns', sub: 'across sessions'}
+  {id: 'patterns', label: 'Patterns', sub: 'across sessions'},
+  {id: 'findings', label: 'Findings', sub: 'from agents'}
 ];
 
 function tab(): Tab {
-  return param('view') === 'patterns' ? 'patterns' : 'traces';
+  const v = param('view');
+  return v === 'patterns' || v === 'findings' ? v : 'traces';
 }
 
 export function App(): JSX.Element {
@@ -57,6 +60,9 @@ export function App(): JSX.Element {
       </nav>
       <main class="min-h-0 overflow-hidden">
         <Switch>
+          <Match when={tab() === 'findings'}>
+            <FindingsView />
+          </Match>
           <Match when={tab() === 'patterns'}>
             <Patterns />
           </Match>

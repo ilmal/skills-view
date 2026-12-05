@@ -54,6 +54,14 @@ pub struct SessionSummary {
     pub skills: Vec<SkillName>,
     /// Summed output tokens.
     pub output_tokens: TokenCount,
+    /// Skills touched, with when and how.
+    pub touched: Vec<TouchSummary>,
+    /// Turns per model (routed when `router_log`).
+    pub by_model: Vec<ModelStat>,
+    /// Turns read with a cold cache.
+    pub cold_turns: usize,
+    /// Whether the router log named the models.
+    pub router_log: bool,
 }
 
 impl SessionSummary {
@@ -83,11 +91,95 @@ impl SessionSummary {
                 .map(|t| t.skill.clone())
                 .collect(),
             output_tokens: m.output_tokens,
+            touched: m
+                .discovery
+                .touched
+                .iter()
+                .map(|t| TouchSummary {
+                    skill: t.skill.clone(),
+                    first_turn: t.first_turn,
+                    invoked: t.invoked,
+                    tokens: t.tokens,
+                })
+                .collect(),
+            by_model: by_model(s),
+            cold_turns: s.turns.iter().filter(|t| t.cold).count(),
+            router_log: s.turns.iter().any(|t| t.routed.is_some()),
         }
     }
 }
 
+fn by_model(s: &Session) -> Vec<ModelStat> {
+    let mut ms_by_turn: HashMap<usize, u64> = HashMap::new();
+    for sp in &s.spans {
+        if sp.lane == session::Lane::Model
+            && let Some(t) = sp.turn
+        {
+            *ms_by_turn.entry(t).or_default() += sp.end_ms.saturating_sub(sp.start_ms);
+        }
+    }
+    let mut out: Vec<ModelStat> = Vec::new();
+    for t in &s.turns {
+        let model = t.routed.clone().unwrap_or_else(|| t.model.clone());
+        if model.as_str().is_empty() {
+            continue;
+        }
+        let i = if let Some(i) = out.iter().position(|m| m.model == model) {
+            i
+        } else {
+            out.push(ModelStat {
+                model,
+                turns: 0,
+                cold: 0,
+                output: TokenCount::ZERO,
+                model_ms: 0,
+                switches_in: 0,
+            });
+            out.len() - 1
+        };
+        if let Some(m) = out.get_mut(i) {
+            m.turns += 1;
+            m.cold += usize::from(t.cold);
+            m.output = m.output.plus(t.usage.output);
+            m.model_ms += ms_by_turn.get(&t.idx).copied().unwrap_or(0);
+            m.switches_in += usize::from(matches!(t.why, Some(session::Why::Switch { .. })));
+        }
+    }
+    out.sort_by_key(|m| std::cmp::Reverse(m.turns));
+    out
+}
+
 type Key = (SystemTime, u64);
+
+/// A skill a session touched, for cross-session patterns.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct TouchSummary {
+    /// The skill.
+    pub skill: SkillName,
+    /// The first turn that touched it.
+    pub first_turn: usize,
+    /// Reached through the Skill tool (vs. read directly).
+    pub invoked: bool,
+    /// Estimated tokens it added.
+    pub tokens: TokenCount,
+}
+
+/// One model's share of a session, as routed when the router log is known.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct ModelStat {
+    /// The model.
+    pub model: ModelId,
+    /// Turns it answered.
+    pub turns: usize,
+    /// Of those, read with a cold cache.
+    pub cold: usize,
+    /// Output tokens it wrote.
+    pub output: TokenCount,
+    /// Time it spent generating, in ms.
+    pub model_ms: u64,
+    /// Jumps of 2k+ caused by switching to it.
+    pub switches_in: usize,
+}
 
 /// Transcripts under one `projects` folder.
 #[derive(Debug)]
@@ -204,9 +296,10 @@ impl Library {
                 s
             } else {
                 // Parse without keeping the full session: summaries only.
-                let Some(s) = session::parse(&f, &names, true) else {
+                let Some(mut s) = session::parse(&f, &names, true) else {
                     continue;
                 };
+                self.route(&s.id.clone(), &mut s);
                 let sum = SessionSummary::of(&s);
                 if let Ok(mut m) = self.summaries.lock() {
                     m.insert(f.clone(), (k, sum.clone()));

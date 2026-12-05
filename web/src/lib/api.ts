@@ -5,14 +5,16 @@
 import {
   parseCallDetail,
   parseContext,
+  parseFindings,
   parseMeta,
+  parseRuns,
   parseSession,
   parseSessionList,
   parseSkills,
   parseText,
   parseUsage
 } from '../gen/guards.ts';
-import type {CallDetail, Context, Meta, Session, SessionList, Skills, Usage} from '../gen/types.ts';
+import type {CallDetail, Context, Findings, Meta, Runs, Session, SessionList, Skills, Usage} from '../gen/types.ts';
 
 export interface Source {
   /** Reads live data (vs. a fixed snapshot). */
@@ -26,6 +28,10 @@ export interface Source {
   /** Null when the detail is not available (snapshot without it). */
   call(id: string, call: string, agent: string): Promise<CallDetail | null>;
   injection(id: string, idx: number): Promise<string | null>;
+  /** Findings from the analysis store, optionally only those citing one session. */
+  findings(trace: string): Promise<Findings>;
+  /** Agent runs, newest first. */
+  runs(): Promise<Runs>;
 }
 
 async function get(path: string, q: Readonly<Record<string, string>> = {}): Promise<unknown> {
@@ -45,7 +51,9 @@ const http: Source = {
   sessions: async () => parseSessionList(await get('v2/sessions', {limit: '120'})),
   session: async (id, agent) => parseSession(await get('v2/session', {id, agent})),
   call: async (id, call, agent) => parseCallDetail(await get('v2/call', {id, call, agent})),
-  injection: async (id, idx) => parseText(await get('v2/injection', {id, idx: String(idx)}))
+  injection: async (id, idx) => parseText(await get('v2/injection', {id, idx: String(idx)})),
+  findings: async (trace) => parseFindings(await get('v2/findings', {trace})),
+  runs: async () => parseRuns(await get('v2/runs', {limit: '100'}))
 };
 
 function field(o: unknown, k: string): unknown {
@@ -72,7 +80,12 @@ function snapshot(raw: unknown): Source {
       const c = field(calls, `${id}/${agent}/${call}`);
       return Promise.resolve(c === undefined ? null : parseCallDetail(c));
     },
-    injection: () => Promise.resolve(null)
+    injection: () => Promise.resolve(null),
+    findings: (trace) => {
+      const all = parseFindings(field(raw, 'findings') ?? []);
+      return Promise.resolve(trace === '' ? all : all.filter((f) => f.evidence.some((e) => e.trace === trace)));
+    },
+    runs: () => Promise.resolve(parseRuns(field(raw, 'runs') ?? []))
   };
 }
 
