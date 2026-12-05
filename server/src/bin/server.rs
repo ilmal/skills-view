@@ -22,7 +22,7 @@ use skills_view::types::ShortSessionId;
 use skills_view::view::model::Source;
 use skills_view::view::routes::{CSP, workspace};
 use skills_view::view::source::Live;
-use tower_http::services::ServeDir;
+use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 
 type App = Live;
@@ -232,8 +232,9 @@ async fn main() -> std::process::ExitCode {
     });
 
     let src: Arc<dyn Source> = app.clone();
-    let router = Router::new()
-        .route("/healthz", get(|| async { "ok" }))
+    // The JSON API answers at `/api/…` (maud pages, the public site) and at
+    // `/app/api/…`, because the Solid app at `/app/` fetches relative URLs.
+    let api = Router::new()
         .route("/api/meta", get(meta))
         .route("/api/skills", get(skills))
         .route("/api/context", get(context))
@@ -246,7 +247,14 @@ async fn main() -> std::process::ExitCode {
         .route("/api/v2/injection", get(injection))
         .route("/api/v2/findings", get(findings))
         .route("/api/v2/runs", get(runs))
-        .with_state(Arc::clone(&app))
+        .with_state(Arc::clone(&app));
+    let router = Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .merge(api.clone())
+        .nest("/app", api)
+        .route("/app", get(|| async { axum::response::Redirect::permanent("/app/") }))
+        .route_service("/app/", ServeFile::new(web.join("index.html")))
+        .nest_service("/app/assets", ServeDir::new(web.join("assets")))
         .merge(workspace(src, "", "/assets"))
         .nest_service("/assets", ServeDir::new(&web))
         .layer(header_layer("x-content-type-options", "nosniff"))

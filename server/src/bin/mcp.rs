@@ -401,6 +401,7 @@ fn record_runs(
     started: time::OffsetDateTime,
     cc_session: &str,
     model: &str,
+    server: Option<&Path>,
 ) -> Result<(), String> {
     let c = ctx()?;
     let store = c.store.as_ref().ok_or("no analysis store")?;
@@ -447,10 +448,24 @@ fn record_runs(
         };
         let state = format!("{:?}", r.state);
         let writes = r.writes.len();
-        let r = if routed.is_empty() {
-            r
-        } else {
+        let r = if !routed.is_empty() {
             store.set_routed(&r.id, routed).map_err(|e| e.to_string())?
+        } else if let Some(exe) = server {
+            // This host cannot read the router log; the wrapper can.
+            let out = std::process::Command::new(exe)
+                .args(["routed", "--run", r.id.as_str(), "--cc-session", cc_session])
+                .args(["--router-model", model])
+                .output()
+                .map_err(|e| format!("{}: {e}", exe.display()))?;
+            if !out.status.success() {
+                eprintln!(
+                    "routed models not recorded: {}",
+                    String::from_utf8_lossy(&out.stderr).trim()
+                );
+            }
+            store.run(&r.id).map_err(|e| e.to_string())?
+        } else {
+            r
         };
         let models: Vec<&str> = r.routed.iter().map(ModelId::as_str).collect();
         println!(
@@ -612,7 +627,13 @@ fn analyze(args: &[String]) -> Result<(), String> {
                 .unwrap_or(&stdout)
         );
     }
-    record_runs(&agent, started, &cc_session, &model)
+    record_runs(
+        &agent,
+        started,
+        &cc_session,
+        &model,
+        arg(args, "--server").as_deref().map(Path::new),
+    )
 }
 
 #[tokio::main]
