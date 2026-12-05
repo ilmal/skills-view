@@ -315,7 +315,9 @@ mod tests {
             mint(&k, agent, &[Scope::TracesReadRaw], 0, 60),
             Err(AuthError::UserOnly(Scope::TracesReadRaw))
         );
-        let Some(user) = sub("user:alice") else { return };
+        let Some(user) = sub("user:alice") else {
+            return;
+        };
         assert!(
             mint(
                 &k,

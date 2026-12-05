@@ -613,7 +613,8 @@ impl Store {
     /// Fail early when writes could not be committed: `git` must run here
     /// and the tree must be a work tree. Call before handing out write tools.
     pub fn check_writable(&self) -> Result<(), StoreError> {
-        self.git(&["rev-parse", "--is-inside-work-tree"]).map(|_| ())
+        self.git(&["rev-parse", "--is-inside-work-tree"])
+            .map(|_| ())
     }
 
     /// Close the run and commit everything it wrote. If the commit fails the
@@ -1110,10 +1111,21 @@ mod tests {
         let agent = AgentName::parse("time").ok()?;
         let me = Subject::parse("agent:time").ok()?;
         let run = s
-            .open_run(&me, &agent, vec![ShortSessionId::parse("c08fee54").ok()?], None)
+            .open_run(
+                &me,
+                &agent,
+                vec![ShortSessionId::parse("c08fee54").ok()?],
+                None,
+            )
             .ok()?;
-        s.create_finding(&me, &run.id, FindingKey::parse("other:x/y").ok()?, body()?, vec![ev()?])
-            .ok()?;
+        s.create_finding(
+            &me,
+            &run.id,
+            FindingKey::parse("other:x/y").ok()?,
+            body()?,
+            vec![ev()?],
+        )
+        .ok()?;
         let broken = Store::open(
             root,
             Committer {
@@ -1123,7 +1135,11 @@ mod tests {
         )
         .ok()?;
         let before = fs::read(s.run_path(&run.id)).ok()?;
-        assert!(broken.close_run(&me, &run.id, Prose::parse("x").ok()?).is_err());
+        assert!(
+            broken
+                .close_run(&me, &run.id, Prose::parse("x").ok()?)
+                .is_err()
+        );
         assert_eq!(fs::read(s.run_path(&run.id)).ok()?, before);
         assert_eq!(s.run(&run.id).ok()?.state, RunState::Open);
         assert_eq!(s.git(&["diff", "--cached", "--name-only"]).ok()?, "");

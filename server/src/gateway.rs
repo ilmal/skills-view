@@ -129,7 +129,12 @@ pub fn legs_many(
     };
     let window: std::collections::HashMap<&str, (OffsetDateTime, OffsetDateTime)> = wants
         .iter()
-        .map(|(id, f, t)| (id.as_str(), (*f - Duration::minutes(1), *t + Duration::minutes(5))))
+        .map(|(id, f, t)| {
+            (
+                id.as_str(),
+                (*f - Duration::minutes(1), *t + Duration::minutes(5)),
+            )
+        })
         .collect();
     // Extract the session header in SQLite (C JSON parser, no row leaves the
     // database unless it belongs to a wanted session): ~5× faster than
@@ -184,11 +189,15 @@ pub fn legs_many(
         .collect()
     };
     for (sid, at, leg) in read().unwrap_or_default() {
-        let Some((f, t)) = window.get(sid.as_str()) else { continue };
+        let Some((f, t)) = window.get(sid.as_str()) else {
+            continue;
+        };
         if !utc(&at).is_some_and(|at| at >= *f && at <= *t) {
             continue;
         }
-        let Ok(id) = ShortSessionId::parse(sid) else { continue };
+        let Ok(id) = ShortSessionId::parse(sid) else {
+            continue;
+        };
         out.entry(id).or_insert_with(Vec::new).push(leg);
     }
     out

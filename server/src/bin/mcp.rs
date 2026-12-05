@@ -183,7 +183,9 @@ async fn serve_http(addr: &str) -> Result<(), String> {
     let c = ctx()?;
     match c.store.as_ref().map(Store::check_writable) {
         None => eprintln!("skills-view-mcp: no analysis store; write tools will fail"),
-        Some(Err(e)) => eprintln!("skills-view-mcp: the store cannot commit ({e}); write tools will fail"),
+        Some(Err(e)) => {
+            eprintln!("skills-view-mcp: the store cannot commit ({e}); write tools will fail");
+        }
         Some(Ok(())) => {}
     }
     let state = Arc::new(Http {
@@ -441,7 +443,10 @@ fn record_runs(
         // A closed run must be in history; commit it now if its close did not.
         let r = if r.commit.is_none() {
             store.commit_run(&r.id).map_err(|e| {
-                format!("run {} is closed but could not be committed: {e}", r.id.as_str())
+                format!(
+                    "run {} is closed but could not be committed: {e}",
+                    r.id.as_str()
+                )
             })?
         } else {
             r
@@ -486,8 +491,8 @@ fn record_runs(
 
 /// Commit a closed run whose close never reached history.
 fn commit_run(args: &[String]) -> Result<(), String> {
-    let id = RunId::parse(arg(args, "--run").ok_or("--run is required")?)
-        .map_err(|e| e.to_string())?;
+    let id =
+        RunId::parse(arg(args, "--run").ok_or("--run is required")?).map_err(|e| e.to_string())?;
     let c = ctx()?;
     let store = c.store.as_ref().ok_or("no analysis store")?;
     let r = store.commit_run(&id).map_err(|e| e.to_string())?;

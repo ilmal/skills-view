@@ -252,7 +252,10 @@ async fn main() -> std::process::ExitCode {
         .route("/healthz", get(|| async { "ok" }))
         .merge(api.clone())
         .nest("/app", api)
-        .route("/app", get(|| async { axum::response::Redirect::permanent("/app/") }))
+        .route(
+            "/app",
+            get(|| async { axum::response::Redirect::permanent("/app/") }),
+        )
         .route_service("/app/", ServeFile::new(web.join("index.html")))
         .nest_service("/app/assets", ServeDir::new(web.join("assets")))
         .merge(workspace(src, "", "/assets"))
