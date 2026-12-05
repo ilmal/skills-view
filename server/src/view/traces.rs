@@ -83,7 +83,6 @@ impl Bucket {
         }
     }
 
-
     fn matches(self, f: super::ui::CallFilter) -> bool {
         match f {
             super::ui::CallFilter::All => true,
@@ -567,7 +566,11 @@ fn breakdown(d: &TraceDetail) -> Markup {
     let mut rows: Vec<(Bucket, u64, usize)> = Bucket::ALL
         .iter()
         .map(|b| {
-            let hit: Vec<&LedgerCall> = calls.iter().copied().filter(|c| bucket_of(c) == *b).collect();
+            let hit: Vec<&LedgerCall> = calls
+                .iter()
+                .copied()
+                .filter(|c| bucket_of(c) == *b)
+                .collect();
             let tok: u64 = hit.iter().map(|c| c.est_in.get()).sum();
             let n = hit.len();
             (*b, tok, n)

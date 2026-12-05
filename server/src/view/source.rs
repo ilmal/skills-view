@@ -22,6 +22,8 @@ pub struct Live {
     pub cfg: Config,
     /// Parsed transcripts.
     pub cache: Cache,
+    /// Full sessions.
+    pub lib: crate::library::Library,
 }
 
 impl Source for Live {

@@ -95,7 +95,9 @@ pub fn growth(
     last_dt: Seconds,
 ) -> Vec<GrowthPoint> {
     let Some(db) = db else { return Vec::new() };
-    let hours = i64::try_from(last_dt.get() / 3600 + 1).unwrap_or(48).max(48);
+    let hours = i64::try_from(last_dt.get() / 3600 + 1)
+        .unwrap_or(48)
+        .max(48);
     let window = Duration::hours(hours.min(24 * 7));
     let from = bound(start - Duration::seconds(15));
     let to = bound(start + window);
@@ -104,9 +106,8 @@ pub fn growth(
         .into_iter()
         .filter(|r| session_header(r.headers.as_deref()).starts_with(id.as_str()))
         .filter_map(|r| {
-            let input = tokens(r.input).get()
-                + tokens(r.cache_read).get()
-                + tokens(r.cache_write).get();
+            let input =
+                tokens(r.input).get() + tokens(r.cache_read).get() + tokens(r.cache_write).get();
             Some(GrowthPoint {
                 dt: Seconds::between(start, utc(&r.created_at)?),
                 input: TokenCount::new(input),
@@ -151,7 +152,8 @@ mod tests {
     }
 
     #[test]
-    fn window_extends_to_the_last_event_but_caps_at_a_week() -> Result<(), Box<dyn std::error::Error>> {
+    fn window_extends_to_the_last_event_but_caps_at_a_week()
+    -> Result<(), Box<dyn std::error::Error>> {
         let dir = std::env::temp_dir().join(format!("sv-gw-w-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let db = dir.join("request-logs.sqlite");

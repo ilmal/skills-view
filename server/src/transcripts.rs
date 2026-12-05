@@ -15,7 +15,6 @@ use serde_json::Value;
 
 use crate::api::{
     CallKind, LedgerCall, LedgerTurn, SkillWeight, SubMeta, Trace, TraceDetail, TraceEvent, Traces,
-
 };
 use crate::catalog;
 use crate::config::Config;
@@ -113,14 +112,16 @@ fn result_est(content: Option<&Value>) -> u64 {
         Some(Value::Array(parts)) => parts
             .iter()
             .map(|x| match x.get("type").and_then(Value::as_str) {
-                Some("text") => TokenCount::from_chars(u64::try_from(
-                    x.get("text")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .chars()
-                        .count(),
+                Some("text") => TokenCount::from_chars(
+                    u64::try_from(
+                        x.get("text")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .chars()
+                            .count(),
+                    )
+                    .unwrap_or(u64::MAX),
                 )
-                .unwrap_or(u64::MAX))
                 .get(),
                 Some("image") => IMG_EST,
                 _ => 0,
@@ -205,8 +206,9 @@ fn scan_ledger_lines(f: &Path, names: &Names, main: bool) -> RawLedger {
                             .or_else(|| dict.get("thinking"))
                             .and_then(Value::as_str)
                             .unwrap_or_default();
-                        gen_out += TokenCount::from_chars(u64::try_from(text.chars().count())
-                            .unwrap_or(u64::MAX))
+                        gen_out += TokenCount::from_chars(
+                            u64::try_from(text.chars().count()).unwrap_or(u64::MAX),
+                        )
                         .get();
                     }
                     Some("tool_use") => {
@@ -215,8 +217,9 @@ fn scan_ledger_lines(f: &Path, names: &Names, main: bool) -> RawLedger {
                         let target = target_of(tool, input);
                         // Reads under the skills repo mark those refs as read.
                         if tool == "Read"
-                            && let Some(fp) =
-                                input.and_then(|i| i.get("file_path")).and_then(Value::as_str)
+                            && let Some(fp) = input
+                                .and_then(|i| i.get("file_path"))
+                                .and_then(Value::as_str)
                             && let Some((node, rel)) = skill_ref_file(fp, names)
                         {
                             led.refs_read
@@ -265,9 +268,7 @@ fn scan_ledger_lines(f: &Path, names: &Names, main: bool) -> RawLedger {
                     }
                 }
             }
-            if led.task.is_empty()
-                && o.get("isMeta").and_then(Value::as_bool) != Some(true)
-            {
+            if led.task.is_empty() && o.get("isMeta").and_then(Value::as_bool) != Some(true) {
                 let t = user_text(o.get("message").and_then(|m| m.get("content")));
                 if !t.is_empty() {
                     led.task = t;
@@ -680,10 +681,7 @@ pub fn fleet_sessions(cfg: &Config) -> Vec<FleetSession> {
         }
         e.events.push((r.ts.clone(), name));
     }
-    order
-        .into_iter()
-        .filter_map(|k| map.remove(&k))
-        .collect()
+    order.into_iter().filter_map(|k| map.remove(&k)).collect()
 }
 
 /// `/api/traces`: the newest `limit` sessions that touched a skill — this
@@ -718,7 +716,9 @@ pub fn traces(cfg: &Config, cache: &Cache, limit: usize) -> Traces {
     let fleet = fleet_sessions(cfg);
     let fleet_n = fleet.len();
     for fs in fleet {
-        let Some(start) = fs.first.clone() else { continue };
+        let Some(start) = fs.first.clone() else {
+            continue;
+        };
         let events: Vec<TraceEvent> = fs
             .events
             .iter()
@@ -733,7 +733,10 @@ pub fn traces(cfg: &Config, cache: &Cache, limit: usize) -> Traces {
             .collect();
         out.push(Trace {
             id: fs.id,
-            task: format!("(ran on {} — transcript not on {})", fs.host, cfg.trace_host),
+            task: format!(
+                "(ran on {} — transcript not on {})",
+                fs.host, cfg.trace_host
+            ),
             host: HostName::parse(fs.host.clone()).unwrap_or_else(|_| cfg.trace_host.clone()),
             model: ModelId::unknown(),
             project: String::new(),
@@ -771,11 +774,17 @@ fn subagent_metas(sid_dir: &Path) -> Vec<(String, String, String, String)> {
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "json") && file_name(p).ends_with(".meta.json"))
+        .filter(|p| {
+            p.extension().is_some_and(|x| x == "json") && file_name(p).ends_with(".meta.json")
+        })
         .collect();
     mfs.sort();
     for mf in mfs {
-        let stem = file_name(&mf).strip_prefix("agent-").and_then(|s| s.strip_suffix(".meta.json")).unwrap_or_default().to_owned();
+        let stem = file_name(&mf)
+            .strip_prefix("agent-")
+            .and_then(|s| s.strip_suffix(".meta.json"))
+            .unwrap_or_default()
+            .to_owned();
         let Ok(v) = serde_json::from_slice::<Value>(&fs::read(&mf).unwrap_or_default()) else {
             continue;
         };
@@ -820,17 +829,18 @@ fn skill_weights(
         .filter(|s| touched.contains(&s.at.name))
         .map(|s| {
             let md_bytes = fs::metadata(s.at.dir.join("SKILL.md")).map_or(0, |m| m.len());
-            let read: u64 = refs_read
-                .get(s.at.name.as_str())
-                .map_or(0, |files| {
-                    files
-                        .iter()
-                        .map(|f| {
-                            fs::metadata(s.at.dir.join("references").join(f)).map_or(0, |m| m.len())
-                        })
-                        .sum()
-                });
-            let (md, refs) = (TokenCount::from_chars(md_bytes), TokenCount::from_chars(read));
+            let read: u64 = refs_read.get(s.at.name.as_str()).map_or(0, |files| {
+                files
+                    .iter()
+                    .map(|f| {
+                        fs::metadata(s.at.dir.join("references").join(f)).map_or(0, |m| m.len())
+                    })
+                    .sum()
+            });
+            let (md, refs) = (
+                TokenCount::from_chars(md_bytes),
+                TokenCount::from_chars(read),
+            );
             (
                 s.at.name.clone(),
                 SkillWeight {
@@ -864,9 +874,7 @@ pub fn trace_detail(
             .find(|p| file_name(p).starts_with(id.as_str()))
     });
     if local.is_none() {
-        let fs = fleet_sessions(cfg)
-            .into_iter()
-            .find(|fs| &fs.id == id)?;
+        let fs = fleet_sessions(cfg).into_iter().find(|fs| &fs.id == id)?;
         let start = fs.first.clone()?;
         let events: Vec<TraceEvent> = fs
             .events
@@ -887,7 +895,10 @@ pub fn trace_detail(
         );
         return Some(TraceDetail {
             id: id.clone(),
-            task: format!("(ran on {} — transcript not on {})", fs.host, cfg.trace_host),
+            task: format!(
+                "(ran on {} — transcript not on {})",
+                fs.host, cfg.trace_host
+            ),
             host: HostName::parse(fs.host).unwrap_or_else(|_| cfg.trace_host.clone()),
             model: ModelId::unknown(),
             started: Some(start),
@@ -917,7 +928,9 @@ pub fn trace_detail(
     // Which transcript holds the ledger we are showing.
     let (ledger_f, events_raw, led_scan) = match sub {
         Some(agent) => {
-            let f = sid_dir.join("subagents").join(format!("agent-{agent}.jsonl"));
+            let f = sid_dir
+                .join("subagents")
+                .join(format!("agent-{agent}.jsonl"));
             let scan = cache.scan(&f, &names, true);
             (f, scan.events.clone(), scan)
         }
@@ -1001,19 +1014,16 @@ pub fn trace_detail(
     Some(TraceDetail {
         id: id.clone(),
         task: match sub {
-            Some(agent) => metas
-                .iter()
-                .find(|(a, _, _, _)| a == agent)
-                .map_or_else(
-                    || format!("subagent {agent}"),
-                    |(_, _, _, d)| {
-                        if d.is_empty() {
-                            format!("subagent {agent}")
-                        } else {
-                            d.clone()
-                        }
-                    },
-                ),
+            Some(agent) => metas.iter().find(|(a, _, _, _)| a == agent).map_or_else(
+                || format!("subagent {agent}"),
+                |(_, _, _, d)| {
+                    if d.is_empty() {
+                        format!("subagent {agent}")
+                    } else {
+                        d.clone()
+                    }
+                },
+            ),
             None => task(&led_scan),
         },
         host: cfg.trace_host.clone(),
@@ -1134,10 +1144,25 @@ mod tests {
             reset: false,
         };
         let growth = vec![
-            crate::api::GrowthPoint { dt: Seconds::new(1), input: TokenCount::new(10_000), output: TokenCount::ZERO, model: ModelId::unknown() },
-            crate::api::GrowthPoint { dt: Seconds::new(2), input: TokenCount::new(12_000), output: TokenCount::ZERO, model: ModelId::unknown() },
+            crate::api::GrowthPoint {
+                dt: Seconds::new(1),
+                input: TokenCount::new(10_000),
+                output: TokenCount::ZERO,
+                model: ModelId::unknown(),
+            },
+            crate::api::GrowthPoint {
+                dt: Seconds::new(2),
+                input: TokenCount::new(12_000),
+                output: TokenCount::ZERO,
+                model: ModelId::unknown(),
+            },
             // a >20% drop: compaction
-            crate::api::GrowthPoint { dt: Seconds::new(3), input: TokenCount::new(4_000), output: TokenCount::ZERO, model: ModelId::unknown() },
+            crate::api::GrowthPoint {
+                dt: Seconds::new(3),
+                input: TokenCount::new(4_000),
+                output: TokenCount::ZERO,
+                model: ModelId::unknown(),
+            },
         ];
         let mut turns = vec![mk_turn(0, 1), mk_turn(1, 2), mk_turn(2, 3)];
         apply_deltas(&mut turns, &growth);

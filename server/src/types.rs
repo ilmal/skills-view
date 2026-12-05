@@ -82,6 +82,15 @@ macro_rules! string_brand {
                 f.write_str(&self.0)
             }
         }
+
+        impl schemars::JsonSchema for $name {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                stringify!($name).into()
+            }
+            fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                schemars::json_schema!({"type": "string", "x-brand": stringify!($name)})
+            }
+        }
     };
 }
 
@@ -122,6 +131,15 @@ macro_rules! count_brand {
                 self.0.fmt(f)
             }
         }
+
+        impl schemars::JsonSchema for $name {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                stringify!($name).into()
+            }
+            fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                schemars::json_schema!({"type": "integer", "minimum": 0, "x-brand": stringify!($name)})
+            }
+        }
     };
 }
 
@@ -157,6 +175,14 @@ string_brand!(
     |s| matches(&SHORT_SESSION, s)
 );
 string_brand!(
+    /// A tool-use id from a transcript (`toolu_…`), linking a call to its result.
+    CallId,
+    |s| !s.is_empty()
+        && s.len() <= 128
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+);
+string_brand!(
     /// A machine name.
     HostName,
     |s| !s.is_empty() && s.len() <= 128
@@ -176,6 +202,14 @@ string_brand!(
     IsoDate,
     |s| s.len() == 10 && OffsetDateTime::parse(&format!("{s}T00:00:00Z"), &Rfc3339).is_ok()
 );
+
+impl ShortSessionId {
+    /// `00000000`, for a transcript whose name carries no id.
+    #[must_use]
+    pub fn zero() -> Self {
+        Self("00000000".to_owned())
+    }
+}
 
 impl DomainName {
     /// The domain of always-on skills.

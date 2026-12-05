@@ -297,9 +297,7 @@ impl TraceEvent {
     #[must_use]
     pub const fn dt(&self) -> Seconds {
         match self {
-            Self::Invoke { dt, .. }
-            | Self::Read { dt, .. }
-            | Self::Ref { dt, .. } => *dt,
+            Self::Invoke { dt, .. } | Self::Read { dt, .. } | Self::Ref { dt, .. } => *dt,
         }
     }
 

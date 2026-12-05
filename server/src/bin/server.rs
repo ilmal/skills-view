@@ -14,7 +14,10 @@ use axum::{Json, Router};
 use serde::Serialize;
 use skills_view::catalog;
 use skills_view::config::Config;
+use skills_view::library::Library;
+use skills_view::session;
 use skills_view::transcripts::{self, Cache};
+use skills_view::types::CallId;
 use skills_view::types::ShortSessionId;
 use skills_view::view::model::Source;
 use skills_view::view::routes::{CSP, workspace};
@@ -80,7 +83,70 @@ async fn trace_detail(State(a): Shared, Query(q): Query<HashMap<String, String>>
     else {
         return fail(StatusCode::BAD_REQUEST, "id must be 8 hex characters");
     };
-    json(a, move |a| transcripts::trace_detail(&a.cfg, &a.cache, &id, None)).await
+    json(a, move |a| {
+        transcripts::trace_detail(&a.cfg, &a.cache, &id, None)
+    })
+    .await
+}
+
+/// Longest tool result text the API returns in one response.
+const DETAIL_CHARS: usize = 400_000;
+
+fn short_id(q: &HashMap<String, String>) -> Option<ShortSessionId> {
+    q.get("id")
+        .and_then(|i| ShortSessionId::parse(i.as_str()).ok())
+}
+
+async fn sessions(State(a): Shared, Query(q): Query<HashMap<String, String>>) -> Response {
+    let limit = match q.get("limit").map(|l| l.parse::<usize>()) {
+        None => DEFAULT_TRACES,
+        Some(Ok(n)) if (1..=MAX_TRACES).contains(&n) => n,
+        Some(_) => return fail(StatusCode::BAD_REQUEST, "limit must be 1..300"),
+    };
+    json(a, move |a| Some(a.lib.summaries(limit))).await
+}
+
+async fn session_full(State(a): Shared, Query(q): Query<HashMap<String, String>>) -> Response {
+    let Some(id) = short_id(&q) else {
+        return fail(StatusCode::BAD_REQUEST, "id must be 8 hex characters");
+    };
+    let agent = q.get("agent").cloned();
+    json(a, move |a| match agent {
+        Some(ag) => a.lib.subagent(&id, &ag).map(|s| (*s).clone()),
+        None => a.lib.session(&id).map(|s| (*s).clone()),
+    })
+    .await
+}
+
+async fn call(State(a): Shared, Query(q): Query<HashMap<String, String>>) -> Response {
+    let (Some(id), Some(cid)) = (
+        short_id(&q),
+        q.get("call").and_then(|c| CallId::parse(c.as_str()).ok()),
+    ) else {
+        return fail(StatusCode::BAD_REQUEST, "id and call are required");
+    };
+    let agent = q.get("agent").cloned();
+    json(a, move |a| {
+        let s = match agent {
+            Some(ag) => a.lib.subagent(&id, &ag)?,
+            None => a.lib.session(&id)?,
+        };
+        session::call_detail(&s, &cid, DETAIL_CHARS)
+    })
+    .await
+}
+
+async fn injection(State(a): Shared, Query(q): Query<HashMap<String, String>>) -> Response {
+    let (Some(id), Some(idx)) = (
+        short_id(&q),
+        q.get("idx").and_then(|i| i.parse::<usize>().ok()),
+    ) else {
+        return fail(StatusCode::BAD_REQUEST, "id and idx are required");
+    };
+    json(a, move |a| {
+        session::injection_text(&*a.lib.session(&id)?, idx, DETAIL_CHARS)
+    })
+    .await
 }
 
 fn header_layer(name: &'static str, value: &'static str) -> SetResponseHeaderLayer<HeaderValue> {
@@ -101,9 +167,11 @@ async fn main() -> std::process::ExitCode {
     };
     let bind = cfg.bind;
     let web = cfg.web_dir.clone();
+    let lib = Library::new(cfg.cc_projects.clone(), cfg.repo.clone());
     let app = Arc::new(Live {
         cfg,
         cache: Cache::default(),
+        lib,
     });
 
     // Warm the transcript cache so the first Traces view does not wait on a cold scan.
@@ -121,6 +189,10 @@ async fn main() -> std::process::ExitCode {
         .route("/api/usage", get(usage))
         .route("/api/traces", get(traces))
         .route("/api/trace-detail", get(trace_detail))
+        .route("/api/v2/sessions", get(sessions))
+        .route("/api/v2/session", get(session_full))
+        .route("/api/v2/call", get(call))
+        .route("/api/v2/injection", get(injection))
         .with_state(Arc::clone(&app))
         .merge(workspace(src, "", "/assets"))
         .nest_service("/assets", ServeDir::new(&web))

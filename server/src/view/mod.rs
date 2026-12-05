@@ -55,14 +55,13 @@ pub fn render(src: &dyn Source, ui: &Ui, base: &str, assets: &str) -> Markup {
         View::Map => ("Map", map::view(&cx)),
         View::Traces => {
             let detail = m.trace(ui.trace.as_ref()).and_then(|(_, t)| {
-                src.detail(&t.id, ui.sub.as_deref())
-                    .map(|mut d| {
-                        // The model already hid the prompt in baby mode; keep the detail consistent.
-                        if ui.sub.is_none() {
-                            d.task.clone_from(&t.task);
-                        }
-                        d
-                    })
+                src.detail(&t.id, ui.sub.as_deref()).map(|mut d| {
+                    // The model already hid the prompt in baby mode; keep the detail consistent.
+                    if ui.sub.is_none() {
+                        d.task.clone_from(&t.task);
+                    }
+                    d
+                })
             });
             ("Traces", traces::view(&cx, detail.as_ref()))
         }

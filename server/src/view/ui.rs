@@ -338,7 +338,9 @@ impl Ui {
                 .and_then(|s| ShortSessionId::parse(s.as_str()).ok()),
             step: q.get("step").and_then(|s| s.parse().ok()),
             turn: q.get("turn").and_then(|s| s.parse().ok()),
-            tf: q.get("tf").map_or(CallFilter::All, |s| CallFilter::parse(s)),
+            tf: q
+                .get("tf")
+                .map_or(CallFilter::All, |s| CallFilter::parse(s)),
             sub: q
                 .get("sub")
                 .map(|s| s.chars().take(64).collect::<String>())
