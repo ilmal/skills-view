@@ -21,6 +21,8 @@ pub struct Config {
     pub gateway_db: Option<PathBuf>,
     /// Label for the transcripts' machine (`TRACE_HOST`, default: hostname).
     pub trace_host: HostName,
+    /// The git work tree holding `analysis/` (`ANALYSIS_REPO`, default `SKILLS_REPO`).
+    pub analysis_repo: PathBuf,
     /// The built web UI (`WEB_DIR`).
     pub web_dir: PathBuf,
     /// Listen address (`BIND`, default `0.0.0.0:8080`).
@@ -51,6 +53,7 @@ impl Config {
             return Err(format!("SKILLS_REPO {} is not a directory", repo.display()));
         }
         let data = var("SKILLS_DATA").map(PathBuf::from);
+        let analysis_repo = var("ANALYSIS_REPO").map_or_else(|| repo.clone(), PathBuf::from);
         Ok(Self {
             repo,
             usage_log: data.as_ref().and_then(|d| existing(d.join("usage.log"))),
@@ -62,6 +65,7 @@ impl Config {
                 .and_then(|d| existing(PathBuf::from(d).join("request-logs.sqlite"))),
             trace_host: HostName::parse(var("TRACE_HOST").unwrap_or_else(hostname))
                 .map_err(|e| e.to_string())?,
+            analysis_repo,
             web_dir: PathBuf::from(var("WEB_DIR").unwrap_or_else(|| "web/dist".to_owned())),
             bind: var("BIND")
                 .unwrap_or_else(|| "0.0.0.0:8080".to_owned())

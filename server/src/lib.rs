@@ -3,6 +3,7 @@
 //! crosses a boundary is a branded type from [`types`].
 #![forbid(unsafe_code)]
 
+pub mod analysis;
 pub mod api;
 pub mod catalog;
 pub mod config;

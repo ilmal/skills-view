@@ -106,6 +106,45 @@ async fn sessions(State(a): Shared, Query(q): Query<HashMap<String, String>>) ->
     json(a, move |a| Some(a.lib.summaries(limit))).await
 }
 
+async fn findings(State(a): Shared, Query(q): Query<HashMap<String, String>>) -> Response {
+    use skills_view::analysis::store::FindingFilter;
+    let status = match q.get("status") {
+        None => None,
+        Some(v) => match serde_json::from_value(serde_json::Value::String(v.clone())) {
+            Ok(s) => Some(s),
+            Err(_) => return fail(StatusCode::BAD_REQUEST, "unknown status"),
+        },
+    };
+    let trace = match q.get("trace") {
+        None => None,
+        Some(t) => match ShortSessionId::parse(t.clone()) {
+            Ok(t) => Some(t),
+            Err(_) => return fail(StatusCode::BAD_REQUEST, "trace must be 8 hex characters"),
+        },
+    };
+    let filter = FindingFilter {
+        status,
+        trace,
+        skill: None,
+    };
+    json(a, move |a| {
+        Some(a.store.as_ref().map_or_default(|s| s.findings(&filter)))
+    })
+    .await
+}
+
+async fn runs(State(a): Shared, Query(q): Query<HashMap<String, String>>) -> Response {
+    let limit = q
+        .get("limit")
+        .and_then(|l| l.parse::<usize>().ok())
+        .unwrap_or(50)
+        .clamp(1, 500);
+    json(a, move |a| {
+        Some(a.store.as_ref().map_or_default(|s| s.runs(limit)))
+    })
+    .await
+}
+
 async fn session_full(State(a): Shared, Query(q): Query<HashMap<String, String>>) -> Response {
     let Some(id) = short_id(&q) else {
         return fail(StatusCode::BAD_REQUEST, "id must be 8 hex characters");
@@ -172,10 +211,16 @@ async fn main() -> std::process::ExitCode {
         cfg.repo.clone(),
         cfg.gateway_db.clone(),
     );
+    let store = skills_view::analysis::store::Store::open(
+        &cfg.analysis_repo,
+        skills_view::analysis::store::Committer::default(),
+    )
+    .ok();
     let app = Arc::new(Live {
         cfg,
         cache: Cache::default(),
         lib,
+        store,
     });
 
     // Warm the transcript cache so the first Traces view does not wait on a cold scan.
@@ -197,6 +242,8 @@ async fn main() -> std::process::ExitCode {
         .route("/api/v2/session", get(session_full))
         .route("/api/v2/call", get(call))
         .route("/api/v2/injection", get(injection))
+        .route("/api/v2/findings", get(findings))
+        .route("/api/v2/runs", get(runs))
         .with_state(Arc::clone(&app))
         .merge(workspace(src, "", "/assets"))
         .nest_service("/assets", ServeDir::new(&web))

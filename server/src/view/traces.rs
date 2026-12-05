@@ -676,7 +676,7 @@ fn hogs(d: &TraceDetail) -> Markup {
             div class="flex flex-col gap-1.5" {
                 @for c in &top {
                     @let b = bucket_of(c);
-                    @let tgt = c.target.replace("/home/nils/", "").replace("/mnt/", "/").replace("/root/", "");
+                    @let tgt = strip_home(&c.target).replace("/mnt/", "/").replace("/root/", "");
                     @let shown: String = tgt.chars().take(96).collect();
                     div class="grid grid-cols-[74px_minmax(0,1fr)_72px] gap-2.5 items-center text-[12.5px]" {
                         span class="font-mono text-ink3 whitespace-nowrap" { (c.kind.label()) }
@@ -886,4 +886,11 @@ pub fn view(cx: &Cx<'_>, detail: Option<&TraceDetail>) -> Markup {
             (patterns(cx))
         }
     }
+}
+
+/// Drop a leading `/home/<user>/` so paths read relative to the home dir.
+fn strip_home(p: &str) -> String {
+    p.strip_prefix("/home/")
+        .and_then(|r| r.split_once('/'))
+        .map_or_else(|| p.to_owned(), |(_, rest)| rest.to_owned())
 }

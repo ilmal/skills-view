@@ -24,6 +24,8 @@ pub struct Live {
     pub cache: Cache,
     /// Full sessions.
     pub lib: crate::library::Library,
+    /// The analysis store (read here; only skills-view-mcp writes).
+    pub store: Option<crate::analysis::store::Store>,
 }
 
 impl Source for Live {

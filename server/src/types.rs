@@ -43,25 +43,25 @@ fn matches(re: &LazyLock<Option<Regex>>, s: &str) -> bool {
 macro_rules! string_brand {
     ($(#[$doc:meta])* $name:ident, $check:expr) => {
         $(#[$doc])*
-        #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, ::serde::Serialize, ::serde::Deserialize)]
         #[serde(try_from = "String", into = "String")]
         pub struct $name(String);
 
         impl TryFrom<String> for $name {
-            type Error = BrandError;
-            fn try_from(s: String) -> Result<Self, BrandError> {
+            type Error = $crate::types::BrandError;
+            fn try_from(s: String) -> Result<Self, $crate::types::BrandError> {
                 let check: fn(&str) -> bool = $check;
                 if check(&s) {
                     Ok(Self(s))
                 } else {
-                    Err(BrandError { brand: stringify!($name), value: s })
+                    Err($crate::types::BrandError { brand: stringify!($name), value: s })
                 }
             }
         }
 
         impl $name {
             /// Validate and wrap.
-            pub fn parse(s: impl Into<String>) -> Result<Self, BrandError> {
+            pub fn parse(s: impl Into<String>) -> Result<Self, $crate::types::BrandError> {
                 Self::try_from(s.into())
             }
             /// The underlying string.
@@ -77,8 +77,8 @@ macro_rules! string_brand {
             }
         }
 
-        impl fmt::Display for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        impl ::std::fmt::Display for $name {
+            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
                 f.write_str(&self.0)
             }
         }
@@ -93,6 +93,7 @@ macro_rules! string_brand {
         }
     };
 }
+pub(crate) use string_brand;
 
 macro_rules! count_brand {
     ($(#[$doc:meta])* $name:ident) => {

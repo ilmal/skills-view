@@ -31,6 +31,8 @@ fn roots(g: &mut SchemaGenerator) -> Vec<(&'static str, Schema)> {
     add::<Session>(g, &mut out, "Session");
     add::<CallDetail>(g, &mut out, "CallDetail");
     add::<String>(g, &mut out, "Text");
+    add::<Vec<crate::analysis::model::Finding>>(g, &mut out, "Findings");
+    add::<Vec<crate::analysis::model::Run>>(g, &mut out, "Runs");
     out
 }
 
