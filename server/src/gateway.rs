@@ -15,6 +15,7 @@ use time::macros::format_description;
 use time::{Duration, OffsetDateTime};
 
 use crate::api::GrowthPoint;
+use crate::session::Leg;
 use crate::types::{ModelId, Seconds, ShortSessionId, TokenCount};
 
 /// The client's session header: set by Claude Code on the request the router
@@ -103,50 +104,94 @@ pub fn legs(
     id: &ShortSessionId,
     from: OffsetDateTime,
     to: OffsetDateTime,
-) -> Vec<crate::session::Leg> {
-    let Some(db) = db else { return Vec::new() };
-    let read = || -> rusqlite::Result<Vec<crate::session::Leg>> {
+) -> Vec<Leg> {
+    legs_many(db, &[(id.clone(), from, to)])
+        .remove(id)
+        .unwrap_or_default()
+}
+
+/// Legs for many sessions in one pass over the log: one indexed range scan
+/// over the union of their windows, grouped by session id in Rust. A
+/// per-session `instr` scan costs seconds for a session spanning weeks; this
+/// keeps a cold summary list to one scan. Sessions with no rows are absent.
+#[must_use]
+pub fn legs_many(
+    db: Option<&Path>,
+    wants: &[(ShortSessionId, OffsetDateTime, OffsetDateTime)],
+) -> std::collections::HashMap<ShortSessionId, Vec<Leg>> {
+    let mut out = std::collections::HashMap::new();
+    let (Some(db), Some(from), Some(to)) = (
+        db,
+        wants.iter().map(|w| w.1).min(),
+        wants.iter().map(|w| w.2).max(),
+    ) else {
+        return out;
+    };
+    let window: std::collections::HashMap<&str, (OffsetDateTime, OffsetDateTime)> = wants
+        .iter()
+        .map(|(id, f, t)| (id.as_str(), (*f - Duration::minutes(1), *t + Duration::minutes(5))))
+        .collect();
+    // Extract the session header in SQLite (C JSON parser, no row leaves the
+    // database unless it belongs to a wanted session): ~5× faster than
+    // parsing every header in Rust over a months-wide window.
+    let read = || -> rusqlite::Result<Vec<(String, String, Leg)>> {
         let conn = Connection::open_with_flags(
             db,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
-        let mut st = conn.prepare(
-            "SELECT request_headers, model, input_tokens, cache_read_tokens, cache_write_tokens \
-             FROM request_logs WHERE created_at >= ?1 AND created_at <= ?2 \
-             AND instr(request_headers, ?3) > 0",
-        )?;
-        let rows = st.query_map(
-            [
-                bound(from - Duration::minutes(1)).as_str(),
-                bound(to + Duration::minutes(5)).as_str(),
-                id.as_str(),
-            ],
-            |r| {
-                Ok((
-                    r.get::<_, Option<String>>(0)?,
-                    r.get::<_, Option<String>>(1)?,
-                    r.get::<_, Option<i64>>(2)?,
-                    r.get::<_, Option<i64>>(3)?,
-                    r.get::<_, Option<i64>>(4)?,
-                ))
-            },
-        )?;
-        Ok(rows
-            .flatten()
-            .filter(|r| {
-                header(r.0.as_deref(), &[CLIENT_SESSION, LEG_SESSION]).starts_with(id.as_str())
-            })
-            .filter_map(|(_, model, input, read, write)| {
-                Some(crate::session::Leg {
+        let marks = vec!["?"; window.len()].join(",");
+        let sql = format!(
+            "SELECT sid, created_at, model, input_tokens, cache_read_tokens, cache_write_tokens FROM ( \
+               SELECT substr(coalesce(json_extract(request_headers, '$.\"{LEG_SESSION}\"'), \
+                                      json_extract(request_headers, '$.\"{CLIENT_SESSION}\"'), \
+                                      json_extract(request_headers, '$.\"X-Auto-Session\"'), \
+                                      json_extract(request_headers, '$.\"X-Claude-Code-Session-Id\"')), 1, 8) AS sid, \
+                      created_at, model, input_tokens, cache_read_tokens, cache_write_tokens \
+               FROM request_logs WHERE created_at >= ? AND created_at <= ? AND json_valid(request_headers) \
+             ) WHERE sid IN ({marks})"
+        );
+        let mut st = conn.prepare(&sql)?;
+        let lo = bound(from - Duration::minutes(1));
+        let hi = bound(to + Duration::minutes(5));
+        let params: Vec<&str> = [lo.as_str(), hi.as_str()]
+            .into_iter()
+            .chain(window.keys().copied())
+            .collect();
+        st.query_map(rusqlite::params_from_iter(params), |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, Option<i64>>(3)?,
+                r.get::<_, Option<i64>>(4)?,
+                r.get::<_, Option<i64>>(5)?,
+            ))
+        })?
+        .flatten()
+        .filter_map(|(sid, at, model, input, read, write)| {
+            Some((
+                sid,
+                at,
+                Leg {
                     model: ModelId::parse(model?).ok()?,
                     input: tokens(input),
                     cache_read: tokens(read),
                     cache_write: tokens(write),
-                })
-            })
-            .collect())
+                },
+            ))
+        })
+        .map(Ok)
+        .collect()
     };
-    read().unwrap_or_default()
+    for (sid, at, leg) in read().unwrap_or_default() {
+        let Some((f, t)) = window.get(sid.as_str()) else { continue };
+        if !utc(&at).is_some_and(|at| at >= *f && at <= *t) {
+            continue;
+        }
+        let Ok(id) = ShortSessionId::parse(sid) else { continue };
+        out.entry(id).or_insert_with(Vec::new).push(leg);
+    }
+    out
 }
 
 /// Gateway rows for this session, from its start to `last_dt` after it (a

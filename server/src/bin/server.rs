@@ -227,6 +227,8 @@ async fn main() -> std::process::ExitCode {
     let warm = Arc::clone(&app);
     tokio::task::spawn_blocking(move || {
         let _ = transcripts::traces(&warm.cfg, &warm.cache, DEFAULT_TRACES);
+        // And the session summaries (transcript parse + one router-log scan).
+        let _ = warm.lib.summaries(DEFAULT_TRACES);
     });
 
     let src: Arc<dyn Source> = app.clone();

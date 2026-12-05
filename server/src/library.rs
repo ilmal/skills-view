@@ -278,12 +278,19 @@ impl Library {
     }
 
     /// Summaries of the newest `limit` sessions that made at least one model call.
+    /// Uncached sessions are parsed first, then joined to the router log in
+    /// one batched pass (see `gateway::legs_many`).
     #[must_use]
     pub fn summaries(&self, limit: usize) -> Vec<SessionSummary> {
+        enum Slot {
+            Done(Box<SessionSummary>),
+            Parsed(PathBuf, (SystemTime, u64), Box<Session>),
+        }
         let names = self.names();
-        let mut out = Vec::new();
+        let mut slots = Vec::new();
+        let mut kept = 0;
         for f in self.files() {
-            if out.len() >= limit {
+            if kept >= limit {
                 break;
             }
             let Some(k) = key(&f) else { continue };
@@ -292,19 +299,48 @@ impl Library {
                 .lock()
                 .ok()
                 .and_then(|m| m.get(&f).filter(|(ck, _)| *ck == k).map(|(_, s)| s.clone()));
-            let sum = if let Some(s) = cached {
-                s
-            } else {
-                // Parse without keeping the full session: summaries only.
-                let Some(mut s) = session::parse(&f, &names, true) else {
-                    continue;
-                };
-                self.route(&s.id.clone(), &mut s);
-                let sum = SessionSummary::of(&s);
-                if let Ok(mut m) = self.summaries.lock() {
-                    m.insert(f.clone(), (k, sum.clone()));
+            if let Some(s) = cached {
+                if s.turns > 0 {
+                    kept += 1;
+                    slots.push(Slot::Done(Box::new(s)));
                 }
-                sum
+                continue;
+            }
+            // Parse without keeping the full session: summaries only.
+            let Some(s) = session::parse(&f, &names, true) else {
+                continue;
+            };
+            if !s.turns.is_empty() {
+                kept += 1;
+            }
+            slots.push(Slot::Parsed(f, k, Box::new(s)));
+        }
+        let at = |t: &Option<crate::types::IsoTimestamp>| {
+            t.as_ref().and_then(crate::types::IsoTimestamp::instant)
+        };
+        let wants: Vec<_> = slots
+            .iter()
+            .filter_map(|sl| match sl {
+                Slot::Parsed(_, _, s) => Some((s.id.clone(), at(&s.started)?, at(&s.ended)?)),
+                Slot::Done(_) => None,
+            })
+            .collect();
+        let mut legs = gateway::legs_many(self.gateway.as_deref(), &wants);
+        let mut out = Vec::new();
+        for sl in slots {
+            let sum = match sl {
+                Slot::Done(s) => *s,
+                Slot::Parsed(f, k, mut s) => {
+                    if wants.iter().any(|w| w.0 == s.id) {
+                        let l = legs.remove(&s.id).unwrap_or_default();
+                        session::route(&mut s, &l);
+                    }
+                    let sum = SessionSummary::of(&s);
+                    if let Ok(mut m) = self.summaries.lock() {
+                        m.insert(f, (k, sum.clone()));
+                    }
+                    sum
+                }
             };
             if sum.turns > 0 {
                 out.push(sum);
