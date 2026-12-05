@@ -7,7 +7,7 @@
 //! skills-view-mcp mint --key <file> --sub agent:time --scopes traces:read,skills:read [--ttl 86400]
 //! skills-view-mcp inspect <token>               verify and print the claims
 //! skills-view-mcp routed --run <id> --cc-session <uuid>   record the models a run used
-//! skills-view-mcp analyze --agent time --sessions c08fee54 --key <file> [--model …] [--server <exe>] [--dry-run]
+//! skills-view-mcp analyze --agent time --sessions c08fee54 --key <file> [--model …] [--server <exe>] [--no-deny] [--dry-run]
 //! ```
 //!
 //! Environment: `SKILLS_REPO` (skills + store), `ANALYSIS_REPO` (store, default
@@ -546,10 +546,26 @@ fn analyze(args: &[String]) -> Result<(), String> {
         Some(p) => PathBuf::from(p),
         None => std::env::current_exe().map_err(|e| e.to_string())?,
     };
-    let env: serde_json::Map<String, serde_json::Value> = SERVER_ENV
+    let mut env: serde_json::Map<String, serde_json::Value> = SERVER_ENV
         .iter()
         .filter_map(|k| std::env::var(k).ok().map(|v| ((*k).to_owned(), v.into())))
         .collect();
+    // Patterns cannot recognise a bare password; the deny list can. An agent
+    // reads trace text that may quote one, so never run it without the list.
+    match skills_view::analysis::redact::deny_path().filter(|p| p.is_file()) {
+        Some(p) => {
+            env.insert("SKILLS_MCP_DENY".to_owned(), p.display().to_string().into());
+        }
+        None if args.iter().any(|a| a == "--no-deny") => {
+            eprintln!("warning: running without a deny list (--no-deny)");
+        }
+        None => {
+            return Err("no deny list: create ~/.config/skills-view-mcp/deny (values never to \
+                        show, one per line, mode 0600) or set SKILLS_MCP_DENY; --no-deny to run \
+                        anyway"
+                .to_owned());
+        }
+    }
     let mcp = serde_json::json!({"mcpServers": {"skills": {
         "type": "stdio",
         "command": exe.display().to_string(),

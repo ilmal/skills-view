@@ -80,23 +80,76 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     ]
 });
 
-/// Exact values never to show: one per line in the file `SKILLS_MCP_DENY`
-/// (values shorter than 6 characters are ignored; they would hit ordinary
-/// words). For secrets no pattern can recognise, like a bare password.
-static DENY: LazyLock<Vec<String>> = LazyLock::new(|| {
+/// Where the deny list is read from: `SKILLS_MCP_DENY`, else
+/// `~/.config/skills-view-mcp/deny` when it exists.
+#[must_use]
+pub fn deny_path() -> Option<std::path::PathBuf> {
     std::env::var("SKILLS_MCP_DENY")
         .ok()
+        .filter(|p| !p.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var("HOME")
+                .ok()
+                .map(|h| std::path::Path::new(&h).join(".config/skills-view-mcp/deny"))
+                .filter(|p| p.exists())
+        })
+}
+
+/// How many of lower, upper, digit, other a string uses.
+fn classes(s: &str) -> usize {
+    let has = |f: fn(char) -> bool| usize::from(s.chars().any(f));
+    has(|c| c.is_ascii_lowercase())
+        + has(|c| c.is_ascii_uppercase())
+        + has(|c| c.is_ascii_digit())
+        + has(|c| !c.is_ascii_alphanumeric())
+}
+
+/// The deny values plus their long prefixes: a password stem typed into a
+/// grep pattern (`grep -E 'sudo|<first 10 chars>'`) is as revealing as the
+/// whole value. Values under 6 characters are ignored (they hit ordinary
+/// words); a prefix must keep at least 60% of the value and 6 characters.
+fn expand(values: impl Iterator<Item = String>) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for val in values {
+        let chars: Vec<char> = val.chars().collect();
+        let n = chars.len();
+        if n < 6 {
+            continue;
+        }
+        v.push(val.clone());
+        // Only secret-shaped values (two or more character classes) yield
+        // prefixes, and only secret-shaped prefixes: a plain word like
+        // `session` must survive a deny value like `session_key`.
+        if classes(&val) < 2 {
+            continue;
+        }
+        let min = (n * 3).div_ceil(5).max(6);
+        for k in min..n {
+            let p: String = chars.iter().take(k).collect();
+            if classes(&p) >= 2 {
+                v.push(p);
+            }
+        }
+    }
+    // Longest first, so a value containing another is replaced whole.
+    v.sort_by_key(|x| std::cmp::Reverse(x.len()));
+    v.dedup();
+    v
+}
+
+/// Exact values never to show, one per line in the deny file (`#` comments).
+/// For secrets no pattern can recognise, like a bare password.
+static DENY: LazyLock<Vec<String>> = LazyLock::new(|| {
+    deny_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .map_or_default(|s| {
-            let mut v: Vec<String> = s
-                .lines()
-                .map(str::trim)
-                .filter(|l| l.chars().count() >= 6 && !l.starts_with('#'))
-                .map(str::to_owned)
-                .collect();
-            // Longest first, so a value containing another is replaced whole.
-            v.sort_by_key(|x| std::cmp::Reverse(x.len()));
-            v
+            expand(
+                s.lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                    .map(str::to_owned),
+            )
         })
 });
 
@@ -133,6 +186,17 @@ pub fn json(v: &serde_json::Value) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deny_values_cover_their_long_prefixes() {
+        let v = expand(["Hunter2Sesame99".to_owned(), "abc".to_owned()].into_iter());
+        assert!(v.contains(&"Hunter2Sesame99".to_owned()));
+        assert!(v.contains(&"Hunter2Ses".to_owned()), "a 10-char stem of 15 is caught");
+        assert!(!v.contains(&"Hunter2S".to_owned()), "under 60% (8 of 15) is not");
+        assert!(!v.iter().any(|x| x == "abc"), "short values are ignored");
+        let w = expand(["sessionkeystore".to_owned()].into_iter());
+        assert_eq!(w, vec!["sessionkeystore".to_owned()], "plain words yield no prefixes");
+    }
 
     #[test]
     fn every_rule_compiles() {
