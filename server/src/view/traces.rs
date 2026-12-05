@@ -543,6 +543,10 @@ fn story(cx: &Cx<'_>, d: &TraceDetail) -> Markup {
                 (fig_block(&fmt(u64::try_from(d.skills.len()).unwrap_or(u64::MAX)), "skills opened", !d.skills.is_empty()))
                 (fig_block(&k1(result_tok), "result tok (est)", false))
             }
+            @if cx.m.live && d.sub.is_none() {
+                a class="inline-block mt-3 mr-4 font-mono text-[12.5px] text-acc2 underline underline-offset-[3px]"
+                  href={(cx.base) "/app/?s=" (d.id)} { "Deep dive: why the context grew, where time went →" }
+            }
             @if d.sub.is_some() {
                 a class="inline-block mt-3 font-mono text-[12.5px] text-acc underline underline-offset-[3px]"
                   href=(cx.ui.with(|u| { u.sub = None; u.turn = None; }).here(cx.base)) { "← back to parent session" }

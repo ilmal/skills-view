@@ -19,6 +19,7 @@ import { nav } from "../lib/route.ts";
 import { showcase } from "../lib/showcase.ts";
 import {
   Card,
+  Head,
   Empty,
   Failure,
   Fig,
@@ -511,7 +512,7 @@ export function Patterns(): JSX.Element {
     );
   });
   return (
-    <div class="h-full overflow-y-auto p-5 max-[600px]:p-3 grid gap-4 content-start">
+    <div class="h-full overflow-y-auto px-7 pt-[22px] pb-7 max-[600px]:px-4 max-[600px]:pt-4 grid gap-4 content-start">
       <Switch>
         <Match when={list.error !== undefined}>
           <Failure error={errorOf(list)} />
@@ -520,11 +521,10 @@ export function Patterns(): JSX.Element {
           <Loading what="sessions" />
         </Match>
         <Match when={true}>
-          <header>
-            <h1 class="m-0 text-[22px] font-semibold text-ink">
-              Patterns across {shown().length} sessions
-            </h1>
-            <div class="mt-3 flex flex-wrap gap-x-7 gap-y-3">
+          <Head
+            crumb="patterns"
+            title={`Patterns across ${String(shown().length)} sessions`}
+            figs={<>
               <Fig
                 label="median peak context"
                 value={tok(median(shown().map((s) => s.peak_context)))}
@@ -552,8 +552,10 @@ export function Patterns(): JSX.Element {
                   shown().filter((s) => s.touched.length === 0).length,
                 )}
               />
-            </div>
-          </header>
+            </>}
+          >
+            Where skills changed a session's reach, which models the router really used, and the sessions that cost far more than the rest.
+          </Head>
           <Skills list={shown()} skills={skills()?.skills ?? []} />
           <div class="grid grid-cols-2 gap-4 items-start max-[1200px]:grid-cols-1">
             <Models list={shown()} />

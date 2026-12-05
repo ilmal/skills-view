@@ -1,8 +1,9 @@
 // The workspace shell: tabs, the active view, and a status bar.
-import {For, Match, Switch, createResource, type JSX} from 'solid-js';
+import {For, Match, Show, Switch, createResource, type JSX} from 'solid-js';
 import {source} from '../lib/api.ts';
 import {baby, setBaby} from '../lib/baby.ts';
-import {nav, param} from '../lib/route.ts';
+import {href, nav, param} from '../lib/route.ts';
+import {Logo} from '../ui/kit.tsx';
 import {FindingsView} from './Findings.tsx';
 import {Patterns} from './Patterns.tsx';
 import {Traces} from './Traces.tsx';
@@ -10,9 +11,17 @@ import {Traces} from './Traces.tsx';
 type Tab = 'traces' | 'patterns' | 'findings';
 
 const TABS: readonly {id: Tab; label: string; sub: string}[] = [
-  {id: 'traces', label: 'Traces', sub: 'sessions'},
+  {id: 'traces', label: 'Deep dive', sub: 'context, time'},
   {id: 'patterns', label: 'Patterns', sub: 'across sessions'},
   {id: 'findings', label: 'Findings', sub: 'from agents'}
+];
+
+/** The server-rendered views, same tab strip (live only: the snapshot has no server). */
+const SERVER_TABS: readonly {slug: string; label: string; sub: string}[] = [
+  {slug: 'map', label: 'Map', sub: 'tree'},
+  {slug: 'traces', label: 'Traces', sub: 'sessions'},
+  {slug: 'context', label: 'Context', sub: 'tokens'},
+  {slug: 'inventory', label: 'Inventory', sub: 'table'}
 ];
 
 function tab(): Tab {
@@ -28,38 +37,63 @@ export function App(): JSX.Element {
     if (e.key === 'b' || e.key === 'B') setBaby(!baby());
   };
   window.addEventListener('keydown', onKey);
+  const tabCls = (on: boolean): string =>
+    `relative flex shrink-0 items-center gap-2 px-[18px] max-[600px]:px-3 max-[600px]:min-h-10 no-underline border-r border-ln2 text-[13.5px] font-medium whitespace-nowrap hover:text-ink hover:bg-p2 ${
+      on ? 'text-ink bg-bg before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-acc' : 'text-ink3'
+    }`;
   return (
-    <div class="grid grid-rows-[44px_minmax(0,1fr)_24px] h-dvh">
-      <nav class="flex items-stretch border-b border-ln bg-p1 overflow-x-auto">
-        <a href="?" class="flex shrink-0 items-center gap-2 px-4 max-[600px]:px-3 text-[13.5px] font-semibold text-ink no-underline whitespace-nowrap">
-          <span class="text-acc2">●</span> skills<span class="font-normal text-ink3 max-[600px]:hidden">-view</span>
+    <div class="grid grid-rows-[auto_minmax(0,1fr)_26px] h-dvh font-ui text-[13.5px] leading-normal">
+      <div class="flex items-stretch bg-p1 border-b border-ln min-h-[46px] max-[600px]:flex-wrap">
+        <a
+          href={source.live ? '../' : '?'}
+          class="flex items-center gap-2 px-4 w-[270px] flex-none border-r border-ln text-[13px] text-ink2 no-underline whitespace-nowrap max-[820px]:w-auto max-[600px]:flex-1 max-[600px]:min-h-[42px]"
+        >
+          <Logo />
+          <span>
+            <b class="text-ink font-semibold">skills</b>-view
+          </span>
+          <Show when={!source.live}>
+            <span class="bg-acc text-white rounded-full px-2 py-px text-[11px] font-semibold">snapshot</span>
+          </Show>
         </a>
-        <For each={TABS}>
-          {(t) => (
-          <button
-            type="button"
-            class={`shrink-0 whitespace-nowrap px-4 max-[600px]:px-3 text-[13.5px] border-r border-ln ${tab() === t.id ? 'bg-bg text-ink shadow-[inset_0_2px_0_var(--color-acc)]' : 'text-ink3 hover:text-ink'}`}
-            onClick={() => {
-              nav({view: t.id === 'traces' ? '' : t.id, s: '', turn: ''});
-            }}
-          >
-            {t.label} <span class="font-mono text-[11.5px] text-ink3 max-[900px]:hidden">{t.sub}</span>
-          </button>
-          )}
-        </For>
+        <nav aria-label="Views" class="flex flex-1 overflow-x-auto [scrollbar-width:none] max-[600px]:order-3 max-[600px]:basis-full max-[600px]:border-t max-[600px]:border-ln2">
+          <Show when={source.live}>
+            <For each={SERVER_TABS}>
+              {(t) => (
+                <a href={`../${t.slug}`} class={tabCls(false)}>
+                  {t.label} <span class="font-mono text-xs text-ink3 max-[1560px]:hidden">{t.sub}</span>
+                </a>
+              )}
+            </For>
+          </Show>
+          <For each={TABS}>
+            {(t) => (
+              <a
+                href={href({view: t.id === 'traces' ? '' : t.id, s: '', turn: '', agent: '', range: ''})}
+                aria-current={tab() === t.id ? 'page' : 'false'}
+                class={tabCls(tab() === t.id)}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                  e.preventDefault();
+                  nav({view: t.id === 'traces' ? '' : t.id, s: '', turn: '', agent: '', range: ''});
+                }}
+              >
+                {t.label} <span class="font-mono text-xs text-ink3 max-[1560px]:hidden">{t.sub}</span>
+              </a>
+            )}
+          </For>
+        </nav>
         <button
           type="button"
-          class="ml-auto shrink-0 whitespace-nowrap px-4 max-[600px]:px-3 text-[13px] text-ink3 hover:text-ink border-l border-ln"
-          title="Baby mode hides prompts so you can show this to someone (B)"
+          class={`flex items-center flex-none border-l border-ln px-3.5 text-[12.5px] font-medium whitespace-nowrap hover:bg-p2 hover:text-ink ${baby() ? 'text-k-gotcha' : 'text-ink2'}`}
+          title="Showcase filter (B). Convenience, not security."
           onClick={() => {
             setBaby(!baby());
           }}
         >
-          <span class="max-[600px]:hidden">Baby mode: </span>
-          <span class="min-[601px]:hidden">Baby </span>
-          <span class={baby() ? 'text-k-gotcha' : 'text-ink2'}>{baby() ? 'on' : 'off'}</span>
+          Baby mode: {baby() ? 'on' : 'off'}
         </button>
-      </nav>
+      </div>
       <main class="min-h-0 overflow-hidden">
         <Switch>
           <Match when={tab() === 'findings'}>
@@ -73,10 +107,13 @@ export function App(): JSX.Element {
           </Match>
         </Switch>
       </main>
-      <footer class="flex items-center gap-4 px-3 text-[11.5px] font-mono text-ink3 border-t border-ln bg-p1">
-        <span class={source.live ? 'text-acc2' : 'text-k-gotcha'}>{source.live ? '● live' : '● snapshot'}</span>
-        <span>{meta()?.usage_rows ?? 0} usage events</span>
-        <span class="ml-auto">{meta()?.generated_at.slice(0, 16).replace('T', ' ') ?? ''} UTC</span>
+      <footer class="flex gap-[18px] items-center bg-p1 pr-3.5 border-t border-ln font-mono text-xs text-ink3 whitespace-nowrap overflow-hidden">
+        <span class="bg-acc text-white self-stretch flex items-center px-3 flex-none">
+          {source.live ? 'live' : `snapshot ${meta()?.generated_at.slice(0, 10) ?? ''}`} · {meta()?.generated_at.slice(11, 16) ?? ''}Z
+          {baby() ? ' · baby mode' : ''}
+        </span>
+        <span class="flex-none">{meta()?.usage_rows ?? 0} usage events</span>
+        <span class="flex-none max-[600px]:hidden">analysis: read-only agents, scoped tokens</span>
       </footer>
     </div>
   );

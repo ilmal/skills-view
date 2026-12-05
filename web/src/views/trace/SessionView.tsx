@@ -147,9 +147,18 @@ function Body(p: {session: Session; agent: string}): JSX.Element {
   });
   const m = createMemo(() => p.session.metrics);
   return (
-    <div class="p-5 grid gap-4 max-[600px]:p-3">
+    <div class="px-7 pt-[22px] pb-7 grid gap-4 max-[600px]:px-4 max-[600px]:pt-4">
       <header>
-        <div class="font-mono text-[12px] text-ink3 mb-1">
+        <button
+          type="button"
+          class="hidden max-[900px]:block mb-2 font-mono text-[12.5px] text-acc2 hover:underline"
+          onClick={() => {
+            nav({s: '', agent: '', turn: '', range: ''});
+          }}
+        >
+          ← all sessions
+        </button>
+        <div class="font-mono text-[12.5px] text-ink3 mb-2">
           <Show when={p.agent !== ''}>
             <button
               type="button"
@@ -162,12 +171,12 @@ function Body(p: {session: Session; agent: string}): JSX.Element {
             </button>
             subagent {p.agent} ·{' '}
           </Show>
-          {p.session.id} · {p.session.project} · {when(p.session.started)} → {when(p.session.ended)} · {p.session.models.join(', ')}
+          {p.session.id}{baby() || p.session.project === '' ? '' : ` · ${p.session.project}`} · {when(p.session.started)} → {when(p.session.ended)} · {p.session.models.join(', ')}
         </div>
-        <h1 class="m-0 text-[22px] leading-tight font-semibold text-ink max-w-[80ch] [text-wrap:balance]">
+        <h1 class="font-semibold text-[clamp(22px,2.4vw,30px)] leading-[1.15] tracking-[-0.02em] m-0 max-w-[48ch] [text-wrap:balance] text-ink">
           {baby() ? `Session ${p.session.id}` : p.session.task}
         </h1>
-        <div class="mt-3 flex flex-wrap gap-x-7 gap-y-3">
+        <div class="mt-3.5 flex flex-wrap gap-x-[22px] gap-y-3">
           <Fig label="peak context" value={tok(m().peak_context)} tone={m().peak_context > 200_000 ? 'warn' : 'plain'} />
           <Fig label="first turn" value={tok(m().first_context)} hint="System prompt, tools, skill listing, CLAUDE.md and the first prompt" />
           <Fig label="model calls" value={String(p.session.turns.length)} />

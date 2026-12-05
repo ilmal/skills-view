@@ -7,7 +7,7 @@ import {baby} from '../lib/baby.ts';
 import {when} from '../lib/fmt.ts';
 import {short} from '../lib/models.ts';
 import {nav} from '../lib/route.ts';
-import {Card, Chip, Empty, Failure, Loading, Seg, errorOf} from '../ui/kit.tsx';
+import {Card, Chip, Empty, Failure, Fig, Head, Loading, Seg, errorOf} from '../ui/kit.tsx';
 
 const SEVERITY: Record<Severity, string> = {
   high: 'var(--color-warn)',
@@ -144,7 +144,22 @@ export function FindingsView(): JSX.Element {
       .sort((x, y) => rank[x.body.severity] - rank[y.body.severity] || y.evidence.length - x.evidence.length)
   );
   return (
-    <div class="h-full overflow-y-auto p-5 max-[600px]:p-3 grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 items-start max-[1100px]:grid-cols-1">
+    <div class="h-full overflow-y-auto px-7 pt-[22px] pb-7 max-[600px]:px-4 max-[600px]:pt-4 grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 items-start max-[1100px]:grid-cols-1">
+      <div class="col-span-full">
+        <Head
+          crumb="analysis"
+          title="What the analysis agents found"
+          figs={
+            <>
+              <Fig label="open findings" value={String((list() ?? []).filter((f) => f.body.status === 'open').length)} tone="acc" />
+              <Fig label="high severity" value={String((list() ?? []).filter((f) => f.body.severity === 'high').length)} tone="warn" />
+              <Fig label="agent runs" value={String(runs()?.length ?? 0)} />
+            </>
+          }
+        >
+          Read-only agents read the traces and the skills, and write evidenced claims here. Each claim links to the turns it rests on; you accept or reject it.
+        </Head>
+      </div>
       <Card
         title="Findings"
         aside={

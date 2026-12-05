@@ -48,6 +48,13 @@ pub fn page(cx: &Cx<'_>, title: &str, editor: &Markup) -> Markup {
     }
 }
 
+/// Tabs served by the browser app: label, sub-label, query.
+const APP_TABS: [(&str, &str, &str); 3] = [
+    ("Deep dive", "context, time", ""),
+    ("Patterns", "across sessions", "?view=patterns"),
+    ("Findings", "from agents", "?view=findings"),
+];
+
 fn topbar(cx: &Cx<'_>) -> Markup {
     let toggle = if cx.ui.baby { "off" } else { "on" };
     html! {
@@ -63,7 +70,17 @@ fn topbar(cx: &Cx<'_>) -> Markup {
                     a href=(cx.ui.with(|u| u.step = None).href(cx.base, v)) aria-current=(if on { "page" } else { "false" })
                       class={"relative flex items-center gap-2 px-[18px] no-underline border-r border-ln2 text-[13.5px] font-medium whitespace-nowrap hover:text-ink hover:bg-p2 max-[600px]:px-3 max-[600px]:min-h-10 "
                              (if on { "text-ink bg-bg before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-acc" } else { "text-ink3" })} {
-                        (name) span class="font-mono text-xs text-ink3 max-[600px]:hidden" { (sub) }
+                        (name) span class="font-mono text-xs text-ink3 max-[1560px]:hidden" { (sub) }
+                    }
+                }
+                // The analysis views live in the browser app at /app/, same
+                // tab strip, so the two read as one workspace.
+                @if cx.m.live {
+                    @for (name, sub, q) in APP_TABS {
+                        a href={(cx.base) "/app/" (q)} aria-current="false"
+                          class="relative flex items-center gap-2 px-[18px] no-underline border-r border-ln2 text-[13.5px] font-medium whitespace-nowrap text-ink3 hover:text-ink hover:bg-p2 max-[600px]:px-3 max-[600px]:min-h-10" {
+                            (name) span class="font-mono text-xs text-ink3 max-[1560px]:hidden" { (sub) }
+                        }
                     }
                 }
             }

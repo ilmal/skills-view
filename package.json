@@ -8,11 +8,12 @@
   "scripts": {
     "gen": "cargo run -q --manifest-path server/Cargo.toml --bin skills-view-types -- web/src/gen",
     "dev": "vite --config web/vite.config.ts",
-    "build": "vite build --config web/vite.config.ts",
+    "build": "vite build --config web/vite.config.ts && npm run build:legacy",
     "check": "tsc -p tsconfig.json",
     "lint": "eslint web --max-warnings 0",
     "test": "node --test 'web/src/**/*.test.ts'",
-    "verify": "npm run check && npm run lint && npm run test && npm run build"
+    "verify": "npm run check && npm run lint && npm run test && npm run build",
+    "build:legacy": "tailwindcss -i web/src/legacy/app.css -o web/dist/app.css --minify && esbuild web/src/legacy/client/main.ts --bundle --minify --format=esm --target=es2022 --outfile=web/dist/app.js && node web/copy-fonts.ts"
   },
   "dependencies": {
     "solid-js": "1.9.19"
@@ -20,8 +21,10 @@
   "devDependencies": {
     "@eslint/js": "9.39.5",
     "@fontsource/jetbrains-mono": "5.3.0",
+    "@tailwindcss/cli": "^4.3.5",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "22.20.7",
+    "esbuild": "^0.27.2",
     "eslint": "9.39.5",
     "eslint-plugin-solid": "0.20.1",
     "globals": "17.15.0",

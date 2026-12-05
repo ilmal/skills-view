@@ -6,7 +6,7 @@ import {baby} from '../lib/baby.ts';
 import {dur, tok, when} from '../lib/fmt.ts';
 import {nav, param} from '../lib/route.ts';
 import {showcase} from '../lib/showcase.ts';
-import {Empty, Failure, Loading, errorOf} from '../ui/kit.tsx';
+import {Failure, Head, Loading, errorOf} from '../ui/kit.tsx';
 import {SessionView} from './trace/SessionView.tsx';
 
 export function visible(s: SessionSummary, show: ReadonlySet<string>): boolean {
@@ -57,19 +57,23 @@ export function Traces(): JSX.Element {
     );
   });
   return (
-    <div class="grid grid-cols-[340px_minmax(0,1fr)] h-full max-[900px]:grid-cols-1">
-      <aside class="border-r border-ln bg-p1 flex flex-col min-h-0 max-[900px]:hidden">
-        <div class="p-2.5 border-b border-ln">
+    <div class="grid grid-cols-[270px_minmax(0,1fr)] h-full max-[900px]:grid-cols-1">
+      <aside class={`border-r border-ln bg-p1 flex flex-col min-h-0 ${param('s') === '' ? '' : 'max-[900px]:hidden'}`}>
+        <div class="px-3.5 pt-3 pb-2.5 border-b border-ln">
+          <div class="flex items-baseline justify-between mb-2">
+            <b class="text-[13px] font-semibold text-ink">Sessions</b>
+            <span class="font-mono text-xs text-ink3">
+              {shown().length}/{list()?.length ?? 0}
+            </span>
+          </div>
           <input
             type="search"
             placeholder="Filter sessions, skills, projects"
-            class="w-full bg-bg border border-ln rounded px-2.5 py-1.5 text-[13px] text-ink placeholder:text-ink3"
+            aria-label="Filter sessions"
+            class="w-full bg-p2 border border-ln rounded-md px-2.5 py-2 text-[13.5px] text-ink placeholder:text-ink3 focus:border-acc outline-none"
             value={q()}
             onInput={(e) => setQ(e.currentTarget.value)}
           />
-          <div class="mt-1.5 text-[11.5px] text-ink3 font-mono">
-            {shown().length} of {list()?.length ?? 0} sessions{baby() ? ' · baby mode' : ''}
-          </div>
         </div>
         <div class="overflow-y-auto min-h-0">
           <Switch>
@@ -85,8 +89,19 @@ export function Traces(): JSX.Element {
           </Switch>
         </div>
       </aside>
-      <section class="overflow-y-auto min-h-0">
-        <Show when={param('s') !== ''} fallback={<Empty>Pick a session to see where its context and time went.</Empty>}>
+      <section class={`overflow-y-auto min-h-0 ${param('s') === '' ? 'max-[900px]:hidden' : ''}`}>
+        <Show
+          when={param('s') !== ''}
+          fallback={
+            <div class="px-7 pt-[22px] max-[600px]:px-4">
+              <Head crumb="deep dive" title="Why the context grew, and where the time went">
+                Pick a session. Every turn's context is split by what put it there (skills, file reads, tool output, injected text), each jump of 2k
+                tokens or more gets its cause, including router model switches that re-count the context, and time is split into model, tools and
+                waiting on you.
+              </Head>
+            </div>
+          }
+        >
           <SessionView id={param('s')} agent={param('agent')} />
         </Show>
       </section>
