@@ -71,3 +71,62 @@ Read of a library `SKILL.md`:
 ```
 
 The doctor uses it to list dead-skill candidates; the workspace charts it.
+
+## Analysis agents (`kind: agent`)
+
+An agent is a read-only workflow that analyses session traces and records
+findings. Agents live in `agents/<name>/SKILL.md`, outside `library/`, so they
+are never listed to a working session. Two examples are in
+[`examples/agents/`](../examples/agents/).
+
+```yaml
+---
+name: context
+description: Agent workflow. What made the context grow …
+metadata:
+  kind: agent
+  scopes: traces:read, skills:read, analysis:read, runlog:write, findings:write
+  model: claude-sonnet-5-5
+---
+```
+
+Least privilege is the foundation:
+
+- `skills-view-mcp analyze --agent <name>` mints a short-lived ed25519 token
+  carrying exactly the agent's declared `scopes`, and starts `claude -p` with
+  no built-in tools and only the skills-view MCP server. The agent cannot read
+  files, run commands or hold git credentials.
+- `tools/list` shows only the tools the token's scopes allow; others answer
+  "unknown tool". `traces:read-raw` and `calibration:write` are user-only and
+  cannot be minted for an agent.
+- Every write is validated against closed schemas (unknown fields rejected),
+  passed through secret and personal-data redaction, and needs an open run
+  owned by the token's subject. Evidence must point at turns that exist in a
+  session the run covers.
+
+| scope | allows |
+|---|---|
+| `skills:read` | skill metadata and bodies |
+| `traces:read` | session overviews, turns, calls (redacted) |
+| `traces:read-raw` | unredacted injections (user only) |
+| `analysis:read` | findings, runs, calibration |
+| `runlog:write` | open, note and close its own run |
+| `findings:write` | create findings, edit their body, add evidence |
+| `findings:status` | set `open`, `rejected` or `duplicate` (never `accepted`/`fixed`) |
+| `calibration:write` | record judgements of an agent's findings (user only) |
+
+The server is the only writer of `analysis/` in the skills repo:
+
+```
+analysis/runs/YYYY/MM/<run>.md     one per run: notes, writes, summary
+analysis/findings/f-<12 hex>.md    claim, why, proposed fix, evidence, history
+analysis/calibration/<agent>.md    the user's verdicts, read by the agent next run
+```
+
+Each file is a `---json` front block (the record) followed by a rendered
+Markdown view. Provenance (who, which run, when, which skills commit) is
+stamped by the server and cannot be written by an agent. A run is committed
+once, when it closes, touching only `analysis/`, with `Run:` and `By:`
+trailers; if the commit fails the run stays open. Commits can be SSH-signed
+(`ANALYSIS_SIGNING_KEY`), and a pre-push hook in the skills repo can
+refuse pushes that touch anything else.
