@@ -447,7 +447,11 @@ impl Store {
                 "--",
                 DIR,
             ])
-            .unwrap_or_default();
+            .unwrap_or_else(|e| {
+                // Not fatal for reads, but never silent: runs would show no commit.
+                eprintln!("analysis store: cannot read run commits: {e}");
+                String::new()
+            });
         for line in log.lines() {
             let mut parts = line.split_whitespace();
             if let (Some(sha), Some(run)) = (parts.next(), parts.next())
