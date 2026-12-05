@@ -144,7 +144,7 @@ export function FindingsView(): JSX.Element {
       .sort((x, y) => rank[x.body.severity] - rank[y.body.severity] || y.evidence.length - x.evidence.length)
   );
   return (
-    <div class="h-full overflow-y-auto px-7 pt-[22px] pb-7 max-[600px]:px-4 max-[600px]:pt-4 grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 items-start max-[1100px]:grid-cols-1">
+    <div class="h-full overflow-y-auto px-7 pt-[22px] pb-7 max-[600px]:px-4 max-[600px]:pt-4 grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 items-start content-start max-[1100px]:grid-cols-1">
       <div class="col-span-full">
         <Head
           crumb="analysis"
@@ -183,7 +183,11 @@ export function FindingsView(): JSX.Element {
             <Loading what="findings" />
           </Match>
           <Match when={shown().length === 0}>
-            <Empty>No findings{status() === 'all' ? '' : ` with status ${status()}`} yet. Run an agent with skills-view-mcp analyze.</Empty>
+            <Empty>
+              {source.live
+                ? `No findings${status() === 'all' ? '' : ` with status ${status()}`} yet. Run an agent with skills-view-mcp analyze.`
+                : 'Findings quote private sessions, so snapshots leave them out. The live workspace shows them here.'}
+            </Empty>
           </Match>
           <Match when={true}>
             <For each={shown()}>{(f) => <FindingCard f={f} compact />}</For>
@@ -191,7 +195,7 @@ export function FindingsView(): JSX.Element {
         </Switch>
       </Card>
       <Card title="Agent runs" aside={baby() ? '' : `${String(runs()?.length ?? 0)} runs`}>
-        <Show when={(runs() ?? []).length > 0} fallback={<Empty>No runs yet.</Empty>}>
+        <Show when={(runs() ?? []).length > 0} fallback={<Empty>{source.live ? 'No runs yet.' : 'Agent runs are not in snapshots.'}</Empty>}>
           <For each={runs()}>{(r) => <RunRow r={r} />}</For>
         </Show>
       </Card>

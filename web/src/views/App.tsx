@@ -24,6 +24,16 @@ const SERVER_TABS: readonly {slug: string; label: string; sub: string}[] = [
   {slug: 'inventory', label: 'Inventory', sub: 'table'}
 ];
 
+/** A snapshot page may name the page holding the server-rendered views (`data-workspace`). */
+const WORKSPACE = document.getElementById('snapshot')?.dataset['workspace'] ?? '';
+
+/** The title-bar name, bold up to the first `.` or `-`; a snapshot may set it (`data-brand`). */
+const BRAND = ((): [string, string] => {
+  const b = document.getElementById('snapshot')?.dataset['brand'] ?? 'skills-view';
+  const i = b.search(/[.-]/);
+  return i < 0 ? [b, ''] : [b.slice(0, i), b.slice(i)];
+})();
+
 function tab(): Tab {
   const v = param('view');
   return v === 'patterns' || v === 'findings' ? v : 'traces';
@@ -50,17 +60,18 @@ export function App(): JSX.Element {
         >
           <Logo />
           <span>
-            <b class="text-ink font-semibold">skills</b>-view
+            <b class="text-ink font-semibold">{BRAND[0]}</b>
+            {BRAND[1]}
           </span>
           <Show when={!source.live}>
             <span class="bg-acc text-white rounded-full px-2 py-px text-[11px] font-semibold">snapshot</span>
           </Show>
         </a>
         <nav aria-label="Views" class="flex flex-1 overflow-x-auto [scrollbar-width:none] max-[600px]:order-3 max-[600px]:basis-full max-[600px]:border-t max-[600px]:border-ln2">
-          <Show when={source.live}>
+          <Show when={source.live || WORKSPACE !== ''}>
             <For each={SERVER_TABS}>
               {(t) => (
-                <a href={`../${t.slug}`} class={tabCls(false)}>
+                <a href={source.live ? `../${t.slug}` : `${WORKSPACE}#${t.slug}`} class={tabCls(false)}>
                   {t.label} <span class="font-mono text-xs text-ink3 max-[1560px]:hidden">{t.sub}</span>
                 </a>
               )}
