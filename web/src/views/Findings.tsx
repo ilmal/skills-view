@@ -137,7 +137,12 @@ export function FindingsView(): JSX.Element {
   const [list] = createResource(() => source.findings(''));
   const [runs] = createResource(() => source.runs());
   const [status, setStatus] = createSignal<'open' | 'accepted' | 'all'>('open');
-  const shown = createMemo(() => (list() ?? []).filter((f) => status() === 'all' || f.body.status === status()));
+  const rank: Record<Severity, number> = {high: 0, medium: 1, low: 2};
+  const shown = createMemo(() =>
+    (list() ?? [])
+      .filter((f) => status() === 'all' || f.body.status === status())
+      .sort((x, y) => rank[x.body.severity] - rank[y.body.severity] || y.evidence.length - x.evidence.length)
+  );
   return (
     <div class="h-full overflow-y-auto p-5 max-[600px]:p-3 grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-4 items-start max-[1100px]:grid-cols-1">
       <Card
@@ -166,7 +171,7 @@ export function FindingsView(): JSX.Element {
             <Empty>No findings{status() === 'all' ? '' : ` with status ${status()}`} yet. Run an agent with skills-view-mcp analyze.</Empty>
           </Match>
           <Match when={true}>
-            <For each={shown()}>{(f) => <FindingCard f={f} />}</For>
+            <For each={shown()}>{(f) => <FindingCard f={f} compact />}</For>
           </Match>
         </Switch>
       </Card>

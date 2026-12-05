@@ -30,32 +30,34 @@ export function App(): JSX.Element {
   window.addEventListener('keydown', onKey);
   return (
     <div class="grid grid-rows-[44px_minmax(0,1fr)_24px] h-dvh">
-      <nav class="flex items-stretch border-b border-ln bg-p1">
-        <a href="?" class="flex items-center gap-2 px-4 text-[13.5px] font-semibold text-ink no-underline">
-          <span class="text-acc2">●</span> skills<span class="font-normal text-ink3">-view</span>
+      <nav class="flex items-stretch border-b border-ln bg-p1 overflow-x-auto">
+        <a href="?" class="flex shrink-0 items-center gap-2 px-4 max-[600px]:px-3 text-[13.5px] font-semibold text-ink no-underline whitespace-nowrap">
+          <span class="text-acc2">●</span> skills<span class="font-normal text-ink3 max-[600px]:hidden">-view</span>
         </a>
         <For each={TABS}>
           {(t) => (
           <button
             type="button"
-            class={`px-4 text-[13.5px] border-r border-ln ${tab() === t.id ? 'bg-bg text-ink shadow-[inset_0_2px_0_var(--color-acc)]' : 'text-ink3 hover:text-ink'}`}
+            class={`shrink-0 whitespace-nowrap px-4 max-[600px]:px-3 text-[13.5px] border-r border-ln ${tab() === t.id ? 'bg-bg text-ink shadow-[inset_0_2px_0_var(--color-acc)]' : 'text-ink3 hover:text-ink'}`}
             onClick={() => {
               nav({view: t.id === 'traces' ? '' : t.id, s: '', turn: ''});
             }}
           >
-            {t.label} <span class="font-mono text-[11.5px] text-ink3">{t.sub}</span>
+            {t.label} <span class="font-mono text-[11.5px] text-ink3 max-[900px]:hidden">{t.sub}</span>
           </button>
           )}
         </For>
         <button
           type="button"
-          class="ml-auto px-4 text-[13px] text-ink3 hover:text-ink border-l border-ln"
+          class="ml-auto shrink-0 whitespace-nowrap px-4 max-[600px]:px-3 text-[13px] text-ink3 hover:text-ink border-l border-ln"
           title="Baby mode hides prompts so you can show this to someone (B)"
           onClick={() => {
             setBaby(!baby());
           }}
         >
-          Baby mode: <span class={baby() ? 'text-k-gotcha' : 'text-ink2'}>{baby() ? 'on' : 'off'}</span>
+          <span class="max-[600px]:hidden">Baby mode: </span>
+          <span class="min-[601px]:hidden">Baby </span>
+          <span class={baby() ? 'text-k-gotcha' : 'text-ink2'}>{baby() ? 'on' : 'off'}</span>
         </button>
       </nav>
       <main class="min-h-0 overflow-hidden">

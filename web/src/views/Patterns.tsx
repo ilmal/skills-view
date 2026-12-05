@@ -202,7 +202,15 @@ function Skills(p: {list: readonly SessionSummary[]; skills: readonly Skill[]}):
                   <td class="py-1 pr-4 text-right pl-3">
                     <Show when={r.before !== null && r.after !== null} fallback={<span class="text-ink3">—</span>}>
                       <span class="font-mono">
-                        <span class={(r.after?.tokens ?? 0) < (r.before?.tokens ?? 0) ? 'text-c-output' : 'text-ink2'}>
+                        <span
+                          class={
+                            (r.after?.tokens ?? 0) < (r.before?.tokens ?? 0)
+                              ? 'text-c-output'
+                              : (r.after?.tokens ?? 0) > (r.before?.tokens ?? 0)
+                                ? 'text-warn'
+                                : 'text-ink2'
+                          }
+                        >
                           {tok(r.before?.tokens ?? 0)} → {tok(r.after?.tokens ?? 0)}
                         </span>
                       </span>
@@ -232,18 +240,21 @@ function Models(p: {list: readonly SessionSummary[]}): JSX.Element {
                 <th class="pl-4 text-left font-normal">model</th>
                 <th class="text-left font-normal w-[28%]">share of turns</th>
                 <th class="text-right font-normal">sessions</th>
-                <th class="text-right font-normal">cold cache</th>
-                <th class="text-right font-normal">time / turn</th>
-                <th class="text-right font-normal">output / turn</th>
-                <th class="pr-4 text-right font-normal">switched to</th>
+                <th class="text-right font-normal pl-2">cold cache</th>
+                <th class="text-right font-normal pl-2">time / turn</th>
+                <th class="text-right font-normal pl-2">output / turn</th>
+                <th class="pr-4 text-right font-normal pl-2">switched to</th>
               </tr>
             </thead>
             <tbody>
               <For each={rows()}>
                 {(r) => (
                   <tr class="border-t border-ln2">
-                    <td class="pl-4 py-1.5 font-mono text-ink" title={r.model}>
-                      {short(r.model)}
+                    <td class="pl-4 py-1.5" title={r.model}>
+                      <div class="font-mono text-ink whitespace-nowrap">{short(r.model)}</div>
+                      <div class="text-[11px] text-ink3 whitespace-nowrap">
+                        {r.model.includes('/') ? r.model.slice(0, r.model.lastIndexOf('/')) : 'as requested, not resolved'}
+                      </div>
                     </td>
                     <td class="py-1.5 pr-3">
                       <div class="flex items-center gap-2">
@@ -252,9 +263,9 @@ function Models(p: {list: readonly SessionSummary[]}): JSX.Element {
                       </div>
                     </td>
                     <td class="py-1.5 font-mono text-right text-ink2">{r.sessions}</td>
-                    <td class="py-1.5 font-mono text-right text-ink2">{pct(r.cold, r.turns)}</td>
-                    <td class="py-1.5 font-mono text-right text-ink2">{dur(r.msPerTurn)}</td>
-                    <td class="py-1.5 font-mono text-right text-ink2">{tok(r.outPerTurn)}</td>
+                    <td class="py-1.5 font-mono text-right text-ink2 whitespace-nowrap pl-2">{pct(r.cold, r.turns)}</td>
+                    <td class="py-1.5 font-mono text-right text-ink2 whitespace-nowrap pl-2">{dur(r.msPerTurn)}</td>
+                    <td class="py-1.5 font-mono text-right text-ink2 whitespace-nowrap pl-2">{tok(r.outPerTurn)}</td>
                     <td class={`py-1.5 pr-4 font-mono text-right ${r.switchesIn > 0 ? 'text-k-gotcha' : 'text-ink3'}`}>{r.switchesIn}</td>
                   </tr>
                 )}
@@ -275,34 +286,29 @@ function Outliers(p: {list: readonly SessionSummary[]}): JSX.Element {
   return (
     <Card title="Sessions that stand out" aside="3× the median or more">
       <Show when={rows().length > 0} fallback={<Empty>No session is three times the median on any measure.</Empty>}>
-        <table class="w-full table-fixed text-[12.5px] mb-2">
-          <colgroup>
-            <col class="w-[90px]" />
-            <col />
-            <col class="w-[190px]" />
-            <col class="w-[150px]" />
-          </colgroup>
-          <tbody>
-            <For each={rows()}>
-              {(o) => (
-                <tr
-                  class="border-t border-ln2 hover:bg-p2 cursor-pointer"
-                  onClick={() => {
-                    nav({view: '', s: o.s.id});
-                  }}
-                >
-                  <td class="pl-4 py-1.5 font-mono text-ink3">{o.s.id}</td>
-                  <td class="py-1.5 truncate text-ink2">{taskOf(o.s)}</td>
-                  <td class="py-1.5 text-ink3">{o.metric.label}</td>
-                  <td class="py-1.5 pr-4 font-mono text-right">
-                    <span class="text-warn">{o.metric.show(o.value)}</span>
-                    <span class="text-ink3"> / {o.metric.show(o.median)}</span>
-                  </td>
-                </tr>
-              )}
-            </For>
-          </tbody>
-        </table>
+        <div class="mb-2">
+          <For each={rows()}>
+            {(o) => (
+              <button
+                type="button"
+                class="w-full text-left grid grid-cols-[76px_minmax(0,1fr)_auto] gap-x-3 items-baseline border-t border-ln2 px-4 py-1.5 text-[12.5px] hover:bg-p2"
+                onClick={() => {
+                  nav({view: '', s: o.s.id});
+                }}
+              >
+                <span class="font-mono text-ink3">{o.s.id}</span>
+                <span class="min-w-0">
+                  <span class="block truncate text-ink2">{taskOf(o.s)}</span>
+                  <span class="block text-[11.5px] text-ink3">{o.metric.label}</span>
+                </span>
+                <span class="font-mono text-right whitespace-nowrap">
+                  <span class="text-warn">{o.metric.show(o.value)}</span>
+                  <span class="text-ink3"> / {o.metric.show(o.median)}</span>
+                </span>
+              </button>
+            )}
+          </For>
+        </div>
       </Show>
     </Card>
   );
