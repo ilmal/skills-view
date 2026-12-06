@@ -514,7 +514,7 @@ fn story(cx: &Cx<'_>, d: &TraceDetail) -> Markup {
                 part
             });
         let mut s = format!(
-            "First skill file opened at +{},{} of {} turns.",
+            "First skill file opened at {}{} of {} turns.",
             dtf(ev.dt().get()),
             turn_of,
             turns.len(),
