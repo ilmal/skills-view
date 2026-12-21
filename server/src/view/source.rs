@@ -36,6 +36,7 @@ impl Source for Live {
             context: catalog::context(&self.cfg),
             usage: catalog::usage(&self.cfg),
             traces: transcripts::traces(&self.cfg, &self.cache, TRACE_LIMIT),
+            nav: crate::nav::load(self.cfg.nav_dir.as_deref()),
         }
     }
 
@@ -81,6 +82,7 @@ impl Demo {
                 context: s.context,
                 usage: s.usage,
                 traces: s.traces,
+                nav: crate::nav::Nav::default(),
             },
             details: f.details,
         })

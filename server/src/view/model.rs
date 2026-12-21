@@ -31,6 +31,8 @@ pub struct Snapshot {
     pub usage: Usage,
     /// `/api/traces`.
     pub traces: Traces,
+    /// The skill-navigator logs (live only; empty in the demo).
+    pub nav: crate::nav::Nav,
 }
 
 /// Where snapshots come from: the live repo, or the embedded demo.
@@ -222,6 +224,8 @@ pub struct Model {
     pub baby: bool,
     /// Live data.
     pub live: bool,
+    /// Navigator health (live only).
+    pub nav: crate::nav::Nav,
 }
 
 static WIKI: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"\[\[([^\]]+)\]\]").ok());
@@ -435,6 +439,7 @@ impl Model {
             heat,
             baby,
             live,
+            nav: snap.nav,
         }
     }
 

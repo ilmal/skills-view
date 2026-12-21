@@ -15,6 +15,7 @@ pub mod geom;
 pub mod landing;
 pub mod map;
 pub mod model;
+pub mod navigator;
 pub mod parts;
 pub mod rich;
 pub mod routes;
@@ -67,6 +68,7 @@ pub fn render(src: &dyn Source, ui: &Ui, base: &str, assets: &str) -> Markup {
         }
         View::Context => ("Context", tables::context(&cx)),
         View::Inventory => ("Inventory", tables::inventory(&cx)),
+        View::Navigator => ("Navigator", navigator::view(&cx)),
     };
     shell::page(&cx, title, &body)
 }

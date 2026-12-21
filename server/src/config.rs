@@ -25,6 +25,8 @@ pub struct Config {
     pub analysis_repo: PathBuf,
     /// The built web UI (`WEB_DIR`).
     pub web_dir: PathBuf,
+    /// The skill-navigator logs (`SKILLS_NAV_DIR`, default `/data/skill-nav`).
+    pub nav_dir: Option<PathBuf>,
     /// Listen address (`BIND`, default `0.0.0.0:8080`).
     pub bind: SocketAddr,
 }
@@ -67,6 +69,10 @@ impl Config {
                 .map_err(|e| e.to_string())?,
             analysis_repo,
             web_dir: PathBuf::from(var("WEB_DIR").unwrap_or_else(|| "web/dist".to_owned())),
+            nav_dir: var("SKILLS_NAV_DIR")
+                .map(PathBuf::from)
+                .or_else(|| data.as_ref().map(|d| d.join("skill-nav")))
+                .and_then(existing),
             bind: var("BIND")
                 .unwrap_or_else(|| "0.0.0.0:8080".to_owned())
                 .parse()

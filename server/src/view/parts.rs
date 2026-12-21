@@ -192,5 +192,6 @@ pub const fn tab(v: View) -> (&'static str, &'static str) {
         View::Traces => ("Traces", "sessions"),
         View::Context => ("Context", "tokens"),
         View::Inventory => ("Inventory", "table"),
+        View::Navigator => ("Navigator", "picks"),
     }
 }

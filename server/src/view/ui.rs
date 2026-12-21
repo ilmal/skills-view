@@ -19,11 +19,19 @@ pub enum View {
     Context,
     /// The table.
     Inventory,
+    /// The skill-navigator's health and picks.
+    Navigator,
 }
 
 impl View {
     /// All views, in tab order.
-    pub const ALL: [Self; 4] = [Self::Map, Self::Traces, Self::Context, Self::Inventory];
+    pub const ALL: [Self; 5] = [
+        Self::Map,
+        Self::Traces,
+        Self::Context,
+        Self::Inventory,
+        Self::Navigator,
+    ];
 
     /// Path segment.
     #[must_use]
@@ -33,6 +41,7 @@ impl View {
             Self::Traces => "traces",
             Self::Context => "context",
             Self::Inventory => "inventory",
+            Self::Navigator => "navigator",
         }
     }
 

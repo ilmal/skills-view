@@ -12,6 +12,7 @@ pub mod doctor;
 pub mod frontmatter;
 pub mod gateway;
 pub mod library;
+pub mod nav;
 pub mod repo;
 pub mod session;
 pub mod transcripts;
