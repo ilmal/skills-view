@@ -6,12 +6,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use axum::extract::{Query, State};
+use axum::extract::{Form, Query, State};
 use axum::http::{HeaderName, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use serde::Deserialize;
 use serde::Serialize;
+use skills_view::auth;
 use skills_view::catalog;
 use skills_view::config::Config;
 use skills_view::library::Library;
@@ -195,12 +197,121 @@ fn header_layer(name: &'static str, value: &'static str) -> SetResponseHeaderLay
     )
 }
 
+#[derive(Deserialize)]
+struct LoginForm {
+    token: String,
+    #[serde(default)]
+    next: Option<String>,
+}
+
+fn login_page(next: &str) -> String {
+    let n = next.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+    format!(
+        "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\">\
+         <title>skills-view login</title><style>body{{font-family:system-ui,sans-serif;max-width:26rem;margin:12vh auto;padding:0 1rem}}\
+         input{{width:100%;padding:.6rem;font-size:1rem;margin:.5rem 0}}button{{padding:.6rem 1rem;font-size:1rem}}</style>\
+         <h1>skills-view</h1><form method=post action=/login>\
+         <input type=hidden name=next value=\"{n}\">\
+         <label>Access token<br><input type=password name=token autofocus autocomplete=off required></label><br>\
+         <button type=submit>Sign in</button></form>"
+    )
+}
+
+async fn login_get(Query(q): Query<HashMap<String, String>>) -> Response {
+    let next = auth::safe_next(q.get("next").map(String::as_str));
+    ([(header::CACHE_CONTROL, "no-store")], Html(login_page(&next))).into_response()
+}
+
+async fn login_post(axum::Extension(token): axum::Extension<String>, Form(f): Form<LoginForm>) -> Response {
+    if !auth::check_token(&f.token, &token) {
+        let next = auth::safe_next(f.next.as_deref());
+        let n = next.replace('&', "&amp;").replace('"', "&quot;");
+        return (
+            StatusCode::UNAUTHORIZED,
+            [(header::CACHE_CONTROL, "no-store")],
+            Html(format!(
+                "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\">\
+                 <p>Invalid token.</p><p><a href=\"/login?next={}\">Try again</a></p>",
+                auth::url_encode(&n)
+            )),
+        )
+            .into_response();
+    }
+    let next = auth::safe_next(f.next.as_deref());
+    let cookie = auth::set_cookie_header(&token);
+    let mut r = Redirect::to(&next).into_response();
+    if let Ok(v) = HeaderValue::from_str(&cookie) {
+        r.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    r
+}
+
+async fn logout() -> Response {
+    let clear = format!("{}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0", auth::COOKIE);
+    let mut r = Redirect::to("/login").into_response();
+    if let Ok(v) = HeaderValue::from_str(&clear) {
+        r.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    r
+}
+
+/// The complete server router for the given app, auth token and web dir.
+fn build_router(app: Arc<App>, token: String, web: std::path::PathBuf) -> Router {
+    let src: Arc<dyn Source> = app.clone();
+    // The JSON API answers at `/api/…` (maud pages, the public site) and at
+    // `/app/api/…`, because the Solid app at `/app/` fetches relative URLs.
+    let api = Router::new()
+        .route("/api/meta", get(meta))
+        .route("/api/skills", get(skills))
+        .route("/api/context", get(context))
+        .route("/api/usage", get(usage))
+        .route("/api/traces", get(traces))
+        .route("/api/trace-detail", get(trace_detail))
+        .route("/api/v2/sessions", get(sessions))
+        .route("/api/v2/session", get(session_full))
+        .route("/api/v2/call", get(call))
+        .route("/api/v2/injection", get(injection))
+        .route("/api/v2/findings", get(findings))
+        .route("/api/v2/runs", get(runs))
+        .with_state(Arc::clone(&app));
+    Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .route("/login", get(login_get).post(login_post))
+        .route("/logout", get(logout))
+        .merge(api.clone())
+        .nest("/app", api)
+        .route(
+            "/app",
+            get(|| async { axum::response::Redirect::permanent("/app/") }),
+        )
+        .route_service("/app/", ServeFile::new(web.join("index.html")))
+        .nest_service("/app/assets", ServeDir::new(web.join("assets")))
+        .merge(workspace(src, "", "/assets"))
+        .nest_service("/assets", ServeDir::new(&web))
+        .layer(axum::middleware::from_fn(auth::require_auth))
+        .layer(axum::Extension(token))
+        .layer(header_layer("x-content-type-options", "nosniff"))
+        .layer(header_layer(
+            "referrer-policy",
+            "strict-origin-when-cross-origin",
+        ))
+        .layer(header_layer("x-frame-options", "SAMEORIGIN"))
+        .layer(header_layer("content-security-policy", CSP))
+}
+
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     let cfg = match Config::from_env() {
         Ok(c) => c,
         Err(e) => {
             eprintln!("config: {e}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    let token = match auth::token_from_env() {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("auth: {e}");
             return std::process::ExitCode::FAILURE;
         }
     };
@@ -231,42 +342,7 @@ async fn main() -> std::process::ExitCode {
         let _ = warm.lib.summaries(DEFAULT_TRACES);
     });
 
-    let src: Arc<dyn Source> = app.clone();
-    // The JSON API answers at `/api/…` (maud pages, the public site) and at
-    // `/app/api/…`, because the Solid app at `/app/` fetches relative URLs.
-    let api = Router::new()
-        .route("/api/meta", get(meta))
-        .route("/api/skills", get(skills))
-        .route("/api/context", get(context))
-        .route("/api/usage", get(usage))
-        .route("/api/traces", get(traces))
-        .route("/api/trace-detail", get(trace_detail))
-        .route("/api/v2/sessions", get(sessions))
-        .route("/api/v2/session", get(session_full))
-        .route("/api/v2/call", get(call))
-        .route("/api/v2/injection", get(injection))
-        .route("/api/v2/findings", get(findings))
-        .route("/api/v2/runs", get(runs))
-        .with_state(Arc::clone(&app));
-    let router = Router::new()
-        .route("/healthz", get(|| async { "ok" }))
-        .merge(api.clone())
-        .nest("/app", api)
-        .route(
-            "/app",
-            get(|| async { axum::response::Redirect::permanent("/app/") }),
-        )
-        .route_service("/app/", ServeFile::new(web.join("index.html")))
-        .nest_service("/app/assets", ServeDir::new(web.join("assets")))
-        .merge(workspace(src, "", "/assets"))
-        .nest_service("/assets", ServeDir::new(&web))
-        .layer(header_layer("x-content-type-options", "nosniff"))
-        .layer(header_layer(
-            "referrer-policy",
-            "strict-origin-when-cross-origin",
-        ))
-        .layer(header_layer("x-frame-options", "SAMEORIGIN"))
-        .layer(header_layer("content-security-policy", CSP));
+    let router = build_router(Arc::clone(&app), token, web);
 
     let listener = match tokio::net::TcpListener::bind(bind).await {
         Ok(l) => l,
@@ -288,5 +364,85 @@ async fn main() -> std::process::ExitCode {
             eprintln!("serve: {e}");
             std::process::ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod auth_routes {
+    //! Every route without auth fails closed, and the bearer opens them.
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    fn test_app() -> Arc<App> {
+        let dir = std::env::temp_dir().join(format!("sv-auth-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let cfg = Config {
+            repo: dir.clone(),
+            usage_log: None,
+            showcase: None,
+            cc_projects: None,
+            gateway_db: None,
+            trace_host: skills_view::types::HostName::parse("test").unwrap_or_else(|_| unreachable!()),
+            analysis_repo: dir.clone(),
+            web_dir: dir.clone(),
+            nav_dir: None,
+            bind: "127.0.0.1:0".parse().unwrap_or_else(|_| unreachable!()),
+        };
+        let lib = Library::new(None, dir.clone(), None);
+        Arc::new(Live {
+            cfg,
+            cache: Cache::default(),
+            lib,
+            store: None,
+        })
+    }
+
+    async fn status(router: &Router, uri: &str, bearer: Option<&str>) -> StatusCode {
+        let mut b = Request::builder().uri(uri).method("GET");
+        if let Some(t) = bearer {
+            b = b.header("authorization", format!("Bearer {t}"));
+        }
+        let req = b.body(Body::empty()).unwrap_or_else(|_| unreachable!());
+        router.clone().oneshot(req).await.map_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR, |r| r.status())
+    }
+
+    #[tokio::test]
+    async fn every_route_requires_auth() {
+        let app = test_app();
+        let web = app.cfg.web_dir.clone();
+        let router = build_router(app, TOKEN.to_owned(), web);
+        // API routes answer 401 without a credential.
+        let api = [
+            "/api/meta", "/api/skills", "/api/context", "/api/usage", "/api/traces",
+            "/api/trace-detail", "/api/v2/sessions", "/api/v2/session", "/api/v2/call",
+            "/api/v2/injection", "/api/v2/findings", "/api/v2/runs", "/app/api/meta",
+        ];
+        for uri in api {
+            assert_eq!(status(&router, uri, None).await, StatusCode::UNAUTHORIZED, "no-auth {uri}");
+            let ok = status(&router, uri, Some(TOKEN)).await;
+            assert!(ok != StatusCode::UNAUTHORIZED, "bearer should pass auth for {uri}, got {ok}");
+        }
+        // Browser pages redirect to /login without a credential (never serve data).
+        let pages = ["/", "/baby", "/app/", "/logout"];
+        for uri in pages {
+            let s = status(&router, uri, None).await;
+            assert!(s != StatusCode::OK, "no-auth page {uri} should not serve 200, got {s}");
+            let ok = status(&router, uri, Some(TOKEN)).await;
+            assert!(ok != StatusCode::UNAUTHORIZED, "bearer page {uri} should not be 401, got {ok}");
+        }
+        assert_eq!(status(&router, "/healthz", None).await, StatusCode::OK);
+        assert_eq!(status(&router, "/login", None).await, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn wrong_bearer_is_rejected() {
+        let app = test_app();
+        let web = app.cfg.web_dir.clone();
+        let router = build_router(app, TOKEN.to_owned(), web);
+        assert_eq!(status(&router, "/api/meta", Some("wrong")).await, StatusCode::UNAUTHORIZED);
     }
 }
