@@ -1747,7 +1747,7 @@ type Key = (SystemTime, u64);
 
 /// Fully parsed sessions kept in memory at once. A long session parses to
 /// tens of MB, so this stays small; summaries are cached separately.
-const KEEP_FULL: usize = 8;
+const KEEP_FULL: usize = 4;
 
 /// Parsed sessions, keyed by path and invalidated by mtime + size, least
 /// recently used evicted beyond `KEEP_FULL`.

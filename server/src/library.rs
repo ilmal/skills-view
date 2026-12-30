@@ -294,6 +294,9 @@ impl Library {
                 break;
             }
             let Some(k) = key(&f) else { continue };
+            if k.1 > crate::transcripts::LEDGER_MAX_BYTES {
+                continue;
+            }
             let cached = self
                 .summaries
                 .lock()

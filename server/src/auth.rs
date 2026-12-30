@@ -31,11 +31,11 @@ pub fn token_from_env() -> Result<String, String> {
 /// Length-independent constant-time byte comparison.
 fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     let n = a.len().max(b.len());
-    let mut diff = (a.len() ^ b.len()) as u8;
+    let mut diff = a.len() ^ b.len();
     for i in 0..n {
         let x = a.get(i).copied().unwrap_or(0);
         let y = b.get(i).copied().unwrap_or(0);
-        diff |= x ^ y;
+        diff |= usize::from(x ^ y);
     }
     diff == 0
 }
@@ -127,7 +127,9 @@ pub fn url_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(char::from(b));
+            }
             _ => {
                 use std::fmt::Write;
                 let _ = write!(out, "%{b:02X}");

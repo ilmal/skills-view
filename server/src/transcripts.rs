@@ -32,7 +32,13 @@ const SCAN_FILES: usize = 600;
 const IMG_EST: u64 = 1_400;
 
 /// Huge transcripts: ledger the tail only.
-const LEDGER_MAX_BYTES: u64 = 80_000_000;
+pub const LEDGER_MAX_BYTES: u64 = 80_000_000;
+
+/// Huge transcripts are skipped in the startup warm and in summary listings
+/// (they stay reachable by direct id).
+fn too_big_for_warm(f: &Path) -> bool {
+    fs::metadata(f).is_ok_and(|m| m.len() > LEDGER_MAX_BYTES)
+}
 
 /// Where a tool call's result lives in its input, best-effort.
 const TARGET_KEYS: [&str; 7] = [
@@ -319,20 +325,42 @@ struct Scan {
 /// Skill names in the repo, keyed by their plain string (transcripts give plain strings).
 type Names = HashMap<String, SkillName>;
 
-/// A cache entry: the (mtime, size) key it was built from, and the value.
-type CachedEntry<T> = ((SystemTime, u64), T);
+/// Bounded LRU cache: entries in least-recently-used order, oldest evicted
+/// beyond `cap`. Keyed on path; rebuilt when the (mtime, size) key changes.
+type CacheEntry<T> = (PathBuf, (SystemTime, u64), T);
 
-/// mtime + size of a transcript, and its scan.
-type CachedScan = CachedEntry<Arc<Scan>>;
+#[derive(Debug)]
+struct Cached<T> {
+    cap: usize,
+    entries: Mutex<Vec<CacheEntry<T>>>,
+}
 
-/// mtime + size of a transcript, and its turn ledger.
-type CachedLedger = CachedEntry<Arc<RawLedger>>;
+impl<T> Cached<T> {
+    fn new(cap: usize) -> Self {
+        Self {
+            cap,
+            entries: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+const SCAN_CAP: usize = 400;
+const LEDGER_CAP: usize = 200;
 
 /// Parsed transcripts, keyed by path and invalidated by mtime + size.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Cache {
-    scans: Mutex<HashMap<PathBuf, CachedScan>>,
-    ledgers: Mutex<HashMap<PathBuf, CachedLedger>>,
+    scans: Cached<Arc<Scan>>,
+    ledgers: Cached<Arc<RawLedger>>,
+}
+
+impl Default for Cache {
+    fn default() -> Self {
+        Self {
+            scans: Cached::new(SCAN_CAP),
+            ledgers: Cached::new(LEDGER_CAP),
+        }
+    }
 }
 
 static TS: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r#""timestamp":"([^"]+)""#).ok());
@@ -495,7 +523,7 @@ fn scan_lines(f: &Path, names: &Names, sub: bool) -> Scan {
 
 impl Cache {
     fn cached<T: Clone>(
-        map: &Mutex<HashMap<PathBuf, CachedEntry<T>>>,
+        map: &Cached<T>,
         f: &Path,
         build: impl FnOnce() -> T,
     ) -> T {
@@ -503,16 +531,23 @@ impl Cache {
             .ok()
             .map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len()));
         let mut m = map
+            .entries
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let (Some(k), Some((hk, hit))) = (key, m.get(f))
-            && *hk == k
+        if let Some(k) = key
+            && let Some(pos) = m.iter().position(|(p, hk, _)| p == f && *hk == k)
         {
-            return hit.clone();
+            let hit = m.remove(pos);
+            let v = hit.2.clone();
+            m.push(hit);
+            return v;
         }
         let v = build();
         if let Some(k) = key {
-            m.insert(f.to_path_buf(), (k, v.clone()));
+            m.retain(|(p, _, _)| p != f);
+            m.push((f.to_path_buf(), k, v.clone()));
+            let over = m.len().saturating_sub(map.cap);
+            m.drain(..over);
         }
         v
     }
@@ -692,6 +727,9 @@ pub fn traces(cfg: &Config, cache: &Cache, limit: usize) -> Traces {
     let mut out = Vec::new();
     if let Some(base) = &cfg.cc_projects {
         for f in session_files(base).into_iter().take(SCAN_FILES) {
+            if too_big_for_warm(&f) {
+                continue;
+            }
             let Some(id) = short_id(&f) else { continue };
             let (scan, events) = cache.session(&f, &names);
             if events.is_empty() {
